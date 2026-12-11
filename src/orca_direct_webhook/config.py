@@ -28,7 +28,8 @@ class Config:
     orca_from: str = "orca-direct-webhook"
     listen_host: str = "127.0.0.1"
     listen_port: int = 8787
-    coalesce_seconds: float = 20.0
+    debounce_seconds: float = 10.0
+    coalesce_seconds: float = 60.0
     ignore_senders: frozenset[str] = frozenset()
     events: Mapping[str, frozenset[str] | None] = field(
         default_factory=lambda: parse_event_filter(DEFAULT_EVENTS)
@@ -47,12 +48,8 @@ class Config:
             raise ConfigError("LISTEN_PORT must be an integer") from exc
         if not 0 <= port <= 65535:
             raise ConfigError("LISTEN_PORT out of range")
-        try:
-            coalesce = float(env.get("COALESCE_SECONDS", "20"))
-        except ValueError as exc:
-            raise ConfigError("COALESCE_SECONDS must be a number") from exc
-        if coalesce < 0:
-            raise ConfigError("COALESCE_SECONDS must be >= 0")
+        debounce = _seconds(env, "DEBOUNCE_SECONDS", "10")
+        coalesce = _seconds(env, "COALESCE_SECONDS", "60")
         try:
             max_body = int(env.get("MAX_BODY_BYTES", "").strip() or DEFAULT_MAX_BODY_BYTES)
         except ValueError as exc:
@@ -72,8 +69,19 @@ class Config:
             orca_from=env.get("ORCA_FROM", "").strip() or "orca-direct-webhook",
             listen_host=env.get("LISTEN_HOST", "").strip() or "127.0.0.1",
             listen_port=port,
+            debounce_seconds=debounce,
             coalesce_seconds=coalesce,
             ignore_senders=frozenset(s.lower() for s in _csv(env.get("IGNORE_SENDERS"))),
             events=events,
             max_body_bytes=max_body,
         )
+
+
+def _seconds(env: Mapping[str, str], name: str, default: str) -> float:
+    try:
+        value = float(env.get(name, "").strip() or default)
+    except ValueError as exc:
+        raise ConfigError(f"{name} must be a number") from exc
+    if not 0 <= value < float("inf"):
+        raise ConfigError(f"{name} must be >= 0")
+    return value

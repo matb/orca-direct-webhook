@@ -17,7 +17,8 @@ def test_defaults():
     assert cfg.orca_cli == "orca"
     assert cfg.orca_from == "orca-direct-webhook"
     assert (cfg.listen_host, cfg.listen_port) == ("127.0.0.1", 8787)
-    assert cfg.coalesce_seconds == 20
+    assert cfg.debounce_seconds == 10
+    assert cfg.coalesce_seconds == 60
     assert cfg.max_body_bytes == 10 * 1024 * 1024
     assert "pull_request" in cfg.events
     assert "hunter2" not in repr(cfg)
@@ -33,6 +34,7 @@ def test_parses_values():
             "ORCA_FROM": "github-hooks",
             "LISTEN_HOST": "::1",
             "LISTEN_PORT": "9000",
+            "DEBOUNCE_SECONDS": "2",
             "COALESCE_SECONDS": "1.5",
             "IGNORE_SENDERS": "Dependabot[bot],renovate[bot]",
             "EVENTS": "issues,pull_request:opened",
@@ -45,6 +47,7 @@ def test_parses_values():
     assert cfg.orca_from == "github-hooks"
     assert cfg.listen_port == 9000
     assert cfg.max_body_bytes == 1000
+    assert cfg.debounce_seconds == 2
     assert cfg.coalesce_seconds == 1.5
     assert cfg.ignore_senders == {"dependabot[bot]", "renovate[bot]"}
     assert cfg.events == {"issues": None, "pull_request": frozenset({"opened"})}
@@ -56,6 +59,10 @@ def test_parses_values():
         ("LISTEN_PORT", "abc"),
         ("LISTEN_PORT", "70000"),
         ("COALESCE_SECONDS", "-1"),
+        ("DEBOUNCE_SECONDS", "-1"),
+        ("DEBOUNCE_SECONDS", "soon"),
+        ("DEBOUNCE_SECONDS", "inf"),
+        ("DEBOUNCE_SECONDS", "nan"),
         ("EVENTS", "bad token!"),
         ("MAX_BODY_BYTES", "0"),
         ("MAX_BODY_BYTES", "x"),

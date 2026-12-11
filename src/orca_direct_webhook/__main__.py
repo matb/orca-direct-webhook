@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     sender = OrcaSender(config.orca_cli, config.orca_from)
-    coalescer = Coalescer(config.coalesce_seconds, sender.send)
+    coalescer = Coalescer(config.debounce_seconds, sender.send, max_wait=config.coalesce_seconds)
     try:
         server = WebhookServer(config, coalescer)
     except OSError as exc:
@@ -72,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         port=server.server_address[1],
         bots=sorted(config.allowed_bots),
         projects=sorted(config.allowed_projects),
+        debounce_seconds=config.debounce_seconds,
         coalesce_seconds=config.coalesce_seconds,
         orca_cli=config.orca_cli,
         orca_from=config.orca_from,

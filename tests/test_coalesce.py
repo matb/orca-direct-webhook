@@ -17,18 +17,17 @@ class FakeClock:
 def test_events_for_same_key_coalesce_into_one_wake():
     clock = FakeClock()
     wakes = []
-    c = Coalescer(20, wakes.append, clock=clock)
+    c = Coalescer(10, wakes.append, clock=clock)
     c.add("bot", "Bot", extract("pull_request", pr_payload("opened")))
     clock.t += 5
     c.add("bot", "Bot", extract("issue_comment", issue_comment_payload()))
     c.add("bot", "Other", extract("pull_request", pr_payload("opened")))
     c.add("bot", "Bot", extract("pull_request", pr_payload("opened", number=8)))
     c.add("bot", "Bot", extract("workflow_run", workflow_run_payload()))
+    clock.t += 9.9
     assert c.flush_due() == 0
-    clock.t += 15  # 20 s after the first event
-    assert c.flush_due() == 1
-    clock.t += 5
-    assert c.flush_due() == 3
+    clock.t += 0.1  # 10 s after the last event of every key
+    assert c.flush_due() == 4
     c.stop()
     by_key = {(w.target, w.number): w for w in wakes}
     assert by_key[("Bot", 7)].event_count == 2
@@ -38,15 +37,54 @@ def test_events_for_same_key_coalesce_into_one_wake():
     assert by_key[("Bot", None)].event_count == 1
 
 
-def test_window_does_not_slide():
+def test_each_event_restarts_the_debounce():
     clock = FakeClock()
-    c = Coalescer(10, lambda w: None, clock=clock)
-    c.add("bot", "Bot", extract("pull_request", pr_payload()))
-    clock.t += 9
-    c.add("bot", "Bot", extract("pull_request", pr_payload()))
+    wakes = []
+    c = Coalescer(10, wakes.append, clock=clock)
+    for _ in range(5):  # one event every 9 s: never 10 s of quiet
+        c.add("bot", "Bot", extract("pull_request", pr_payload()))
+        clock.t += 9
+        assert c.flush_due() == 0
     clock.t += 1
     assert c.flush_due() == 1
-    assert c.pending_keys() == []
+    c.stop()
+    (wake,) = wakes
+    assert wake.event_count == 5
+
+
+def test_debounce_is_per_key():
+    clock = FakeClock()
+    c = Coalescer(10, lambda w: None, clock=clock)
+    c.add("bot", "Bot", extract("pull_request", pr_payload(number=1)))
+    clock.t += 6
+    c.add("bot", "Bot", extract("pull_request", pr_payload(number=2)))
+    clock.t += 4  # 10 s quiet for #1, only 4 s for #2
+    assert c.flush_due() == 1
+    assert [k[3] for k in c.pending_keys()] == [2]
+
+
+def test_max_wait_caps_the_debounce():
+    clock = FakeClock()
+    wakes = []
+    c = Coalescer(10, wakes.append, max_wait=30, clock=clock)
+    c.add("bot", "Bot", extract("pull_request", pr_payload()))
+    for _ in range(3):
+        clock.t += 9
+        c.add("bot", "Bot", extract("pull_request", pr_payload()))
+    assert c.flush_due() == 0  # 27 s after the first event
+    clock.t += 3
+    assert c.flush_due() == 1  # 30 s: sent although events keep coming
+    c.add("bot", "Bot", extract("pull_request", pr_payload()))
+    assert c.pending_keys() != []  # a new event starts a new batch
+    c.stop()
+    assert [w.event_count for w in wakes] == [4, 1]
+
+
+def test_zero_debounce_sends_on_next_tick():
+    clock = FakeClock()
+    c = Coalescer(0, lambda w: None, max_wait=60, clock=clock)
+    c.add("bot", "Bot", extract("pull_request", pr_payload()))
+    assert c.flush_due() == 1
 
 
 def test_cap_events_per_wake():

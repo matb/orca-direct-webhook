@@ -23,8 +23,11 @@ kinds of target:
   `--to orca_session_id:<id>`. It never starts an agent: if none is open, the message is dropped
   and logged as `no running agents in project`.
 
-Events about the same PR or issue that arrive close together are sent as one message. Any other path
-gets 404.
+GitHub sends events in bursts (a review brings its comments, a merge brings closed events and check
+runs), so events are debounced: for each target and PR or issue, the service waits until
+`DEBOUNCE_SECONDS` (10 by default) pass without a new event, then sends everything it collected as one
+message. Each new event restarts the wait, up to `COALESCE_SECONDS` (60) after the first one. Any
+other path gets 404.
 
 ## Quick start
 
@@ -52,7 +55,8 @@ It has no dependencies outside the standard library and needs Python 3.12 or new
 | `ORCA_FROM` | `orca-direct-webhook` | Sender name passed as `--from`. The CLI needs it when run outside an Orca terminal. |
 | `LISTEN_HOST` | `127.0.0.1` | Address to listen on. |
 | `LISTEN_PORT` | `8787` | Port to listen on. |
-| `COALESCE_SECONDS` | `20` | How long to collect events for one PR or issue before sending. |
+| `DEBOUNCE_SECONDS` | `10` | Quiet time before sending: the message for a PR or issue goes out once no new event for it arrived for this long. Each event restarts the wait. `0` sends right away. |
+| `COALESCE_SECONDS` | `60` | Upper limit on the wait, counted from the first event for that PR or issue, so a steady stream of events still gets through. |
 | `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413. |
 | `IGNORE_SENDERS` | empty | GitHub logins whose events are dropped, e.g. `dependabot[bot]`. |
 | `EVENTS` | see below | Event filter as `event` or `event:action`, comma-separated. |

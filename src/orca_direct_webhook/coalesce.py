@@ -20,6 +20,7 @@ MAX_EVENTS_PER_WAKE = 50
 
 @dataclass
 class _Batch:
+    first: float
     deadline: float
     events: list[EventRecord] = field(default_factory=list)
     dropped: int = 0
@@ -44,18 +45,25 @@ class DeliveryDedup:
 
 
 class Coalescer:
-    """The window starts at a key's first event, so a wake waits at most ``window``.
+    """Debounces events per key (target, repo, PR or issue).
+
+    A wake goes out once ``debounce`` seconds pass without a new event for its key: every
+    event restarts the wait. ``max_wait`` caps the delay counted from the key's first event,
+    so a steady stream of events still gets through. ``None`` means no cap.
 
     Wakes go to their own thread so a slow or retrying CLI never blocks the timer.
     """
 
     def __init__(
         self,
-        window: float,
+        debounce: float,
         dispatch: Callable[[Wake], object],
+        *,
+        max_wait: float | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.window = window
+        self.debounce = debounce
+        self.max_wait = max_wait
         self._dispatch = dispatch
         self._clock = clock
         self._pending: dict[Key, _Batch] = {}
@@ -73,10 +81,14 @@ class Coalescer:
         # Keyed on kind too, so a bot and a project with the same name never merge.
         key: Key = (kind, target, record.repo, record.number)
         with self._cond:
+            now = self._clock()
             batch = self._pending.get(key)
             if batch is None:
-                batch = _Batch(deadline=self._clock() + self.window)
+                batch = _Batch(first=now, deadline=now)
                 self._pending[key] = batch
+            batch.deadline = now + self.debounce
+            if self.max_wait is not None:
+                batch.deadline = min(batch.deadline, batch.first + self.max_wait)
             if len(batch.events) < MAX_EVENTS_PER_WAKE:
                 batch.events.append(record)
             else:
