@@ -30,7 +30,7 @@ gets 404.
 
 ```sh
 python3.12 -m venv venv
-venv/bin/pip install git+https://github.com/matb/orca-direct-webhook.git
+venv/bin/pip install orca-direct-webhook
 GH_WEBHOOK_SECRET=dev ALLOWED_BOTS='Release Bot' ALLOWED_PROJECTS=web-app venv/bin/orca-direct-webhook
 curl localhost:8787/healthz   # ok
 ```
@@ -38,8 +38,8 @@ curl localhost:8787/healthz   # ok
 `python -m orca_direct_webhook` works too. Run it as the OS user that runs Orca, so the CLI can reach
 it. For a server, see [Deploying as a service](#deploying-as-a-service). Logs are JSON lines on stdout.
 
-For development: `pip install -e '.[dev]'`, then `pytest` and `ruff check .`. To try it without
-waking a real bot, set `ORCA_CLI` to a script that just records its input.
+The package is on PyPI as [`orca-direct-webhook`](https://pypi.org/project/orca-direct-webhook/).
+It has no dependencies outside the standard library and needs Python 3.12 or newer.
 
 ## Configuration
 
@@ -98,15 +98,15 @@ If the proxy sends each hook to one fixed URL, set up one hook per bot or projec
 
 A setup that has worked well on a shared host:
 
-**Install** into its own venv, pinned to a tag or commit:
+**Install** from PyPI into its own venv, pinned to a version:
 
 ```sh
 sudo python3.12 -m venv /opt/orca-direct-webhook/venv
-sudo /opt/orca-direct-webhook/venv/bin/pip install \
-  'git+ssh://git@github.com/matb/orca-direct-webhook.git@v0.1.0'
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.1.0'
 ```
 
-If the repository is private, give the installing user a read-only deploy key for it.
+The unit file and env example live in [`deploy/`](deploy/) in this repository; they are not part of
+the package.
 
 **Configure** `/etc/orca-direct-webhook.env` from `deploy/orca-direct-webhook.env.example`. It holds
 the secret, so make it mode 0600, owned by the service user:
@@ -154,12 +154,11 @@ curl -s 127.0.0.1:8787/healthz      # ok
 journalctl -u orca-direct-webhook -f
 ```
 
-**Upgrade** by reinstalling with the new ref and restarting. **Roll back** the same way with the
-previous ref.
+**Upgrade** by installing the new version and restarting. **Roll back** the same way with the
+previous version.
 
 ```sh
-sudo /opt/orca-direct-webhook/venv/bin/pip install --force-reinstall \
-  'git+ssh://git@github.com/matb/orca-direct-webhook.git@v0.2.0'
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.2.0'
 sudo systemctl restart orca-direct-webhook
 ```
 
@@ -178,3 +177,37 @@ Deliveries in between fail with 401; redeliver them from *Recent Deliveries* onc
   sent inside blocks marked as untrusted, so the agent treats them as data rather than instructions.
 - The CLI is run without a shell. Logs never contain the secret or payloads.
 - Keep the env file readable only by the service user (mode 0600).
+
+## Development
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/pytest
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+.venv/bin/python -m build      # sdist and wheel in dist/
+```
+
+To try it without waking a real bot, set `ORCA_CLI` to a script that just records its input.
+
+`main` is protected: changes go in through pull requests, and CI (tests on Python 3.12 and 3.13, plus
+a package build) must pass. The ruleset is kept in
+[`.github/rulesets/main.json`](.github/rulesets/main.json); to (re)apply it:
+
+```sh
+gh api -X POST repos/matb/orca-direct-webhook/rulesets --input .github/rulesets/main.json
+```
+
+## Releasing
+
+1. In a pull request, bump `__version__` in `src/orca_direct_webhook/__init__.py` and merge it.
+2. Run the **Release** workflow on `main` (*Actions → Release → Run workflow*, or
+   `gh workflow run release.yml --ref main`).
+
+The workflow runs CI, refuses a version that is already tagged or on PyPI, publishes the build to
+PyPI with trusted publishing, then tags `v<version>` and creates a GitHub release with the files.
+
+One-time setup: on PyPI, add a trusted publisher for owner `matb`, repository
+`orca-direct-webhook`, workflow `release.yml`, environment `pypi` (as a *pending publisher* before the
+first release). In the GitHub repository settings, create the environment `pypi`, optionally
+limited to the `main` branch and with required reviewers.
