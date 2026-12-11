@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ dynamic = ["version"]
 description = "GitHub webhook receiver that wakes local Orca bots directly, without Orca Cloud"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = []
 authors = [{ name = "Matthias Baumann" }]
 keywords = ["github", "webhook", "orca", "bot"]

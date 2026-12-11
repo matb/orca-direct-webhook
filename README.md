@@ -211,3 +211,7 @@ One-time setup: on PyPI, add a trusted publisher for owner `matb`, repository
 `orca-direct-webhook`, workflow `release.yml`, environment `pypi` (as a *pending publisher* before the
 first release). In the GitHub repository settings, create the environment `pypi`, optionally
 limited to the `main` branch and with required reviewers.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
