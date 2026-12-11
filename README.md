@@ -6,8 +6,9 @@ Receives GitHub webhooks and wakes an Orca bot on the same machine, without Orca
 > It is meant for setups where events cannot go through Orca Cloud, and the only thing it does
 > with Orca is call the local `orca` CLI.
 
-GitHub posts to `https://<host>/gh-webhook/<bot name>`, for example `/gh-webhook/Release%20Bot`.
-The service checks the signature, keeps the events worth acting on, and runs:
+GitHub posts to `https://<host>/gh-webhook/bot/<bot name, URL-encoded>`, for example
+`/gh-webhook/bot/Release%20Bot`. The service checks the signature, keeps the events worth acting on,
+and runs:
 
 ```sh
 orca orchestration send --from orca-direct-webhook --to 'bot:Release Bot' \
@@ -15,6 +16,8 @@ orca orchestration send --from orca-direct-webhook --to 'bot:Release Bot' \
 ```
 
 Events about the same PR or issue that arrive close together are sent as one message.
+
+The `bot` segment is the kind of target. It is the only kind so far; any other path gets 404.
 
 ## Quick start
 
@@ -62,7 +65,7 @@ Pushes to a PR (`synchronize`) are left out because they are too frequent. Every
 
 In the organization or repository settings, add a webhook:
 
-- **Payload URL**: `https://webhooks.example.com/gh-webhook/Release%20Bot` (one webhook per bot)
+- **Payload URL**: `https://webhooks.example.com/gh-webhook/bot/Release%20Bot` (one webhook per bot)
 - **Content type**: `application/json`
 - **Secret**: the value of `GH_WEBHOOK_SECRET`, e.g. from `openssl rand -hex 32`
 - **Events**: pull requests, pull request reviews, pull request review comments, issue comments,
@@ -79,7 +82,7 @@ It also works behind a webhook forwarding proxy, as long as that proxy:
 
 - forwards the request body byte for byte, since the signature covers the exact bytes;
 - keeps the `X-Hub-Signature-256`, `X-GitHub-Event` and `X-GitHub-Delivery` headers;
-- can reach `https://<public host>/gh-webhook/<bot>` over the network.
+- can reach `https://<public host>/gh-webhook/bot/<bot>` over the network.
 
 If the proxy sends each hook to one fixed URL, set up one hook per bot.
 

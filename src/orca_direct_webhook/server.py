@@ -2,18 +2,50 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
 from . import signature
 from .coalesce import Coalescer, DeliveryDedup
 from .config import Config
-from .events import extract, passes_filter
+from .events import EventRecord, extract, passes_filter
 from .logging_setup import log
 
 logger = logging.getLogger("orca_direct_webhook.server")
 
 ROUTE_PREFIX = "/gh-webhook/"
+
+
+@dataclass(frozen=True)
+class TargetKind:
+    """What /gh-webhook/<kind>/<name> wakes. Add a kind by adding an entry to TARGET_KINDS."""
+
+    allowed: Callable[[Config, str], bool]
+    deliver: Callable[[WebhookServer, str, EventRecord], None]
+
+
+TARGET_KINDS: dict[str, TargetKind] = {
+    "bot": TargetKind(
+        allowed=lambda cfg, name: name in cfg.allowed_bots,
+        deliver=lambda srv, name, record: srv.coalescer.add(name, record),
+    ),
+}
+
+
+def parse_target(path: str) -> tuple[str, str] | None:
+    """Return (kind, decoded name) for /gh-webhook/<kind>/<name>, else None."""
+    if not path.startswith(ROUTE_PREFIX):
+        return None
+    kind, sep, raw_name = path[len(ROUTE_PREFIX) :].partition("/")
+    if not sep or not raw_name or "/" in raw_name:
+        return None
+    try:
+        name = unquote(raw_name, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    return kind, name
 
 
 class WebhookServer(ThreadingHTTPServer):
@@ -70,45 +102,41 @@ class WebhookHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         cfg = self.server.config
-        path = urlsplit(self.path).path
-        if not path.startswith(ROUTE_PREFIX):
+        parsed = parse_target(urlsplit(self.path).path)
+        kind = TARGET_KINDS.get(parsed[0]) if parsed else None
+        if parsed is None or kind is None or not kind.allowed(cfg, parsed[1]):
             self._reply(404, "not found")
             return
-        try:
-            bot = unquote(path[len(ROUTE_PREFIX) :], errors="strict")
-        except UnicodeDecodeError:
-            bot = ""
-        if not bot or bot not in cfg.allowed_bots:
-            self._reply(404, "not found")
-            return
+        kind_name, name = parsed
+        target = {"kind": kind_name, "target": name}
 
         length_header = self.headers.get("Content-Length")
         if length_header is None:
-            self._reply(411, "length required", bot=bot)
+            self._reply(411, "length required", **target)
             return
         try:
             length = int(length_header)
         except ValueError:
-            self._reply(400, "bad content-length", bot=bot)
+            self._reply(400, "bad content-length", **target)
             return
         if length < 0:
-            self._reply(400, "bad content-length", bot=bot)
+            self._reply(400, "bad content-length", **target)
             return
         if length > cfg.max_body_bytes:
-            self._reply(413, "payload too large", bot=bot, size=length)
+            self._reply(413, "payload too large", size=length, **target)
             return
         body = self.rfile.read(length)
         if len(body) != length:
-            self._reply(400, "incomplete body", bot=bot)
+            self._reply(400, "incomplete body", **target)
             return
 
         if not signature.verify(cfg.secret, body, self.headers.get("X-Hub-Signature-256")):
-            self._reply(401, "bad signature", bot=bot)
+            self._reply(401, "bad signature", **target)
             return
 
         event = self.headers.get("X-GitHub-Event", "")
         delivery = self.headers.get("X-GitHub-Delivery", "")
-        fields = {"bot": bot, "event": event, "delivery": delivery}
+        fields = {**target, "event": event, "delivery": delivery}
 
         if event == "ping":
             self._reply(200, "pong", **fields)
@@ -140,5 +168,5 @@ class WebhookHandler(BaseHTTPRequestHandler):
             logger.exception("could not extract event")
             self._reply(200, "ignored unparseable event", **fields)
             return
-        self.server.coalescer.add(bot, record)
+        kind.deliver(self.server, name, record)
         self._reply(202, "accepted", repo=record.repo, number=record.number, **fields)

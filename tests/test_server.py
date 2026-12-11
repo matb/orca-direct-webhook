@@ -59,6 +59,7 @@ def post(
     secret=SECRET,
     raw=None,
     extra_headers=None,
+    path=None,
 ):
     body = raw if raw is not None else json.dumps(payload).encode()
     headers = {
@@ -68,7 +69,7 @@ def post(
         "X-Hub-Signature-256": sign(secret.encode(), body),
     }
     headers.update(extra_headers or {})
-    return request(srv, "POST", "/gh-webhook/" + quote(bot), body, headers)
+    return request(srv, "POST", path or "/gh-webhook/bot/" + quote(bot), body, headers)
 
 
 def test_healthz(server):
@@ -84,6 +85,8 @@ def test_healthz(server):
         ("PUT", "/healthz"),
         ("POST", "/gh-webhook/"),
         ("POST", "/gh-webhook/%FF"),
+        ("POST", "/gh-webhook/bot/"),
+        ("POST", "/gh-webhook/bot/%FF"),
     ],
 )
 def test_other_routes_404(server, method, path):
@@ -123,7 +126,7 @@ def test_bad_or_missing_signature_401(server):
     assert post(server, pr_payload(), secret="wrong")[0] == 401
     body = json.dumps(pr_payload()).encode()
     status, _ = request(
-        server, "POST", "/gh-webhook/" + quote(BOT), body, {"X-GitHub-Event": "pull_request"}
+        server, "POST", "/gh-webhook/bot/" + quote(BOT), body, {"X-GitHub-Event": "pull_request"}
     )
     assert status == 401
     assert server.coalescer.added == []
@@ -164,3 +167,26 @@ def test_forwarded_request_headers_are_fine(server):
         server, pr_payload(), delivery="fwd", extra_headers={"X-Forwarded-For": "140.82.115.1"}
     )
     assert status == 202
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/gh-webhook/" + quote(BOT),  # old form without a kind
+        "/gh-webhook/project/" + quote(BOT),  # unknown kind
+        "/gh-webhook/bot/" + quote(BOT) + "/extra",
+        "/gh-webhook/bot",
+    ],
+)
+def test_old_route_and_unknown_kinds_404(server, path):
+    assert post(server, pr_payload(), path=path)[0] == 404
+    assert server.coalescer.added == []
+
+
+def test_parse_target():
+    from orca_direct_webhook.server import parse_target
+
+    assert parse_target("/gh-webhook/bot/Release%20Bot") == ("bot", "Release Bot")
+    assert parse_target("/gh-webhook/bot/a%2Fb") == ("bot", "a/b")
+    assert parse_target("/gh-webhook/Release%20Bot") is None
+    assert parse_target("/other/bot/x") is None
