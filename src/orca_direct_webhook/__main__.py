@@ -1,0 +1,85 @@
+"""Entry point: ``orca-direct-webhook`` or ``python -m orca_direct_webhook``."""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import sys
+import threading
+
+from . import __version__
+from .coalesce import Coalescer
+from .config import Config, ConfigError
+from .logging_setup import log, setup_logging
+from .server import WebhookServer
+from .wake import OrcaSender
+
+logger = logging.getLogger("orca_direct_webhook")
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("--version", "-V"):
+        print(__version__)
+        return 0
+    if argv:
+        print(
+            "usage: orca-direct-webhook [--version]  (configure with environment variables)",
+            file=sys.stderr,
+        )
+        return 2
+    setup_logging(os.environ.get("LOG_LEVEL", "INFO"))
+    try:
+        config = Config.from_env()
+    except ConfigError as exc:
+        log(logger, logging.ERROR, "invalid configuration", error=str(exc))
+        return 2
+    if not config.allowed_bots:
+        log(logger, logging.WARNING, "ALLOWED_BOTS is empty: every webhook will get 404")
+
+    sender = OrcaSender(config.orca_cli)
+    coalescer = Coalescer(config.coalesce_seconds, sender.send)
+    try:
+        server = WebhookServer(config, coalescer)
+    except OSError as exc:
+        log(
+            logger,
+            logging.ERROR,
+            "cannot listen",
+            host=config.listen_host,
+            port=config.listen_port,
+            error=str(exc),
+        )
+        return 1
+    coalescer.start()
+
+    def _shutdown(signum: int, _frame: object) -> None:
+        log(logger, logging.INFO, "shutting down", signal=signal.Signals(signum).name)
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _shutdown)
+    signal.signal(signal.SIGINT, _shutdown)
+
+    log(
+        logger,
+        logging.INFO,
+        "listening",
+        version=__version__,
+        host=config.listen_host,
+        port=server.server_address[1],
+        bots=sorted(config.allowed_bots),
+        coalesce_seconds=config.coalesce_seconds,
+        orca_cli=config.orca_cli,
+        events=sorted(config.events),
+    )
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+        coalescer.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

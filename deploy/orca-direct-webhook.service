@@ -1,0 +1,27 @@
+[Unit]
+Description=orca-direct-webhook: GitHub webhooks wake local Orca bots
+Documentation=https://github.com/matb/orca-direct-webhook
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orca
+Group=orca
+# Holds GH_WEBHOOK_SECRET, ALLOWED_BOTS, ORCA_CLI and the other settings (see README).
+# Keep it root-owned and mode 0600 (or 0640 root:orca).
+EnvironmentFile=/etc/orca-direct-webhook.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/orca-direct-webhook/venv/bin/orca-direct-webhook
+Restart=always
+RestartSec=5
+# Gives queued wakes time to be delivered on stop.
+TimeoutStopSec=45
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+# Not ProtectHome: the Orca CLI needs the orca user's home to reach the local runtime.
+
+[Install]
+WantedBy=multi-user.target
