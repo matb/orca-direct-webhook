@@ -1,8 +1,4 @@
-"""Event filtering and extraction of the small facts a wake needs.
-
-Nothing here keeps the full payload: each accepted delivery becomes an
-``EventRecord`` holding only the fields the wake message shows.
-"""
+"""Event filter and extraction. Only the fields a wake shows are kept, never the payload."""
 
 from __future__ import annotations
 
@@ -10,7 +6,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-# Comma-separated tokens: ``event`` (every action) or ``event:action``.
 DEFAULT_EVENTS = ",".join(
     [
         "pull_request:opened",
@@ -35,7 +30,7 @@ MAX_UNTRUSTED_CHARS = 1500
 
 
 def parse_event_filter(spec: str) -> dict[str, frozenset[str] | None]:
-    """Parse ``event[:action],...`` into {event: actions or None for all}."""
+    """Parse ``event[:action],...``; None means every action."""
     result: dict[str, set[str] | None] = {}
     for token in spec.split(","):
         token = token.strip()
@@ -113,7 +108,6 @@ def passes_filter(
 
 
 def extract(event: str, payload: dict[str, Any], now: datetime | None = None) -> EventRecord:
-    """Build an EventRecord from a payload that passed the filter."""
     now = now or datetime.now(UTC)
     action = str(payload.get("action") or "")
     repo = str(_get(payload, "repository", "full_name") or "unknown/unknown")

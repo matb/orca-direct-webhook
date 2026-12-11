@@ -1,5 +1,3 @@
-"""Entry point: ``orca-direct-webhook`` or ``python -m orca_direct_webhook``."""
-
 from __future__ import annotations
 
 import logging

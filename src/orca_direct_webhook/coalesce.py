@@ -1,5 +1,3 @@
-"""Coalesce events per (bot, repo, number) and dispatch them in the background."""
-
 from __future__ import annotations
 
 import logging
@@ -28,15 +26,13 @@ class _Batch:
 
 
 class DeliveryDedup:
-    """Thread-safe LRU of seen X-GitHub-Delivery ids."""
-
     def __init__(self, size: int = 4096) -> None:
         self._size = size
         self._seen: OrderedDict[str, None] = OrderedDict()
         self._lock = threading.Lock()
 
     def seen(self, delivery_id: str) -> bool:
-        """Record delivery_id; return True if it was already recorded."""
+        """Return True if delivery_id was seen before."""
         with self._lock:
             if delivery_id in self._seen:
                 self._seen.move_to_end(delivery_id)
@@ -48,11 +44,9 @@ class DeliveryDedup:
 
 
 class Coalescer:
-    """Groups events for the same key that arrive within a window into one wake.
+    """The window starts at a key's first event, so a wake waits at most ``window``.
 
-    The window starts at the first event for a key, so a wake never waits longer
-    than ``window`` seconds. Wakes go to a single dispatch thread, so a slow or
-    retrying CLI call never blocks HTTP requests or the coalescing timer.
+    Wakes go to their own thread so a slow or retrying CLI never blocks the timer.
     """
 
     def __init__(
@@ -93,7 +87,6 @@ class Coalescer:
             return list(self._pending)
 
     def flush_due(self, force: bool = False) -> int:
-        """Move due batches (all when force) to the dispatch queue; return how many."""
         with self._cond:
             now = self._clock()
             due = [k for k, b in self._pending.items() if force or b.deadline <= now]
@@ -147,7 +140,6 @@ class Coalescer:
                 self._queue.task_done()
 
     def stop(self, timeout: float = 30.0) -> None:
-        """Flush everything pending, then wait (bounded) for dispatch to finish."""
         with self._cond:
             self._stopping = True
             self._cond.notify_all()

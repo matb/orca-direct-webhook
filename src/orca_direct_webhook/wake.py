@@ -1,5 +1,3 @@
-"""Format wake messages and deliver them with the local Orca CLI."""
-
 from __future__ import annotations
 
 import logging
@@ -128,8 +126,6 @@ def cli_args(orca_cli: str, wake: Wake) -> list[str]:
 
 
 class OrcaSender:
-    """Runs the Orca CLI (never through a shell) with retries and backoff."""
-
     def __init__(
         self,
         orca_cli: str = "orca",

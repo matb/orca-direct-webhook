@@ -1,5 +1,3 @@
-"""HTTP server: routing, verification, filtering."""
-
 from __future__ import annotations
 
 import json
@@ -33,10 +31,9 @@ class WebhookHandler(BaseHTTPRequestHandler):
     server: WebhookServer
     server_version = "orca-direct-webhook"
     sys_version = ""
-    timeout = 30  # seconds per socket read, so slow clients cannot pin a thread forever
+    timeout = 30  # per socket read, so slow clients cannot hold a thread
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-        # Replace the default stderr access log with structured logging.
         return
 
     def _reply(self, status: int, text: str, **fields: object) -> None:

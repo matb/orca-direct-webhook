@@ -1,5 +1,3 @@
-"""Configuration from environment variables."""
-
 from __future__ import annotations
 
 import os
@@ -8,11 +6,11 @@ from dataclasses import dataclass, field
 
 from .events import DEFAULT_EVENTS, parse_event_filter
 
-DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024  # 10 MiB
+DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024
 
 
 class ConfigError(ValueError):
-    """Raised when the configuration is invalid."""
+    pass
 
 
 def _csv(value: str | None) -> list[str]:

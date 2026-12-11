@@ -1,5 +1,3 @@
-"""JSON-lines logging to stdout (journald friendly)."""
-
 from __future__ import annotations
 
 import json
