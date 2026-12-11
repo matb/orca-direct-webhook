@@ -1,0 +1,102 @@
+# Using orca-direct-webhook
+
+See the [README](README.md) for what the service does and a quick start.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. |
+| `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other bots get 404. |
+| `ALLOWED_PROJECTS` | empty | Comma-separated Orca project names as `orca repo list` shows them, matched exactly. Other projects get 404. |
+| `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path under systemd. |
+| `ORCA_FROM` | `orca-direct-webhook` | Sender name passed as `--from`. The CLI needs it when run outside an Orca terminal. |
+| `LISTEN_HOST` | `127.0.0.1` | Address to listen on. |
+| `LISTEN_PORT` | `8787` | Port to listen on. |
+| `DEBOUNCE_SECONDS` | `10` | Quiet time before sending: the message for a PR or issue goes out once no new event for it arrived for this long. Each event restarts the wait. `0` sends right away. |
+| `COALESCE_SECONDS` | `60` | Upper limit on the wait, counted from the first event for that PR or issue, so a steady stream of events still gets through. |
+| `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413. |
+| `IGNORE_SENDERS` | empty | GitHub logins whose events are dropped, e.g. `dependabot[bot]`. |
+| `EVENTS` | see below | Event filter as `event` or `event:action`, comma-separated. |
+| `LOG_LEVEL` | `INFO` | Log level. |
+
+By default these send a message:
+
+- `pull_request`: opened, reopened, closed (merged or not), ready_for_review
+- `pull_request_review`: submitted
+- `pull_request_review_comment` and `issue_comment`: created
+- `issues`: opened, labeled, closed
+- `check_suite` and `workflow_run`: completed, but only when they did not succeed or belong to a PR
+
+Pushes to a PR (`synchronize`) are left out because they are too frequent. Everything else gets a
+200 and is ignored. `ping` gets 200 and wakes no one.
+
+## Deploying as a service
+
+A setup that has worked well on a shared host:
+
+**Install** from PyPI into its own venv, pinned to a version:
+
+```sh
+sudo python3.12 -m venv /opt/orca-direct-webhook/venv
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.4.0'
+```
+
+The unit file and env example live in [`deploy/`](deploy/) in this repository; they are not part of
+the package.
+
+**Configure** `/etc/orca-direct-webhook.env` from `deploy/orca-direct-webhook.env.example`. It holds
+the secret, so make it mode 0600, owned by the service user:
+
+```sh
+sudo install -m 600 -o orca -g orca deploy/orca-direct-webhook.env.example /etc/orca-direct-webhook.env
+```
+
+**Run** with the unit in `deploy/` (`Restart=always`, basic hardening). It runs as the same OS user as
+the Orca runtime, so the CLI finds it. systemd sets `HOME` for that user; if the user's home is not
+where Orca keeps its data, add `Environment=HOME=...`. Edit `User=` and `ORCA_CLI` to match your host,
+then:
+
+```sh
+sudo cp deploy/orca-direct-webhook.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now orca-direct-webhook
+```
+
+**Expose** only the webhook route. Keep the service on `127.0.0.1` and put a TLS reverse proxy in
+front that forwards `POST /gh-webhook/*` and nothing else. With Caddy:
+
+```caddy
+webhooks.example.com {
+	@hook {
+		method POST
+		path /gh-webhook/*
+		# remote_ip 203.0.113.10   # optional: your forwarding proxy or GitHub's hook ranges
+	}
+	handle @hook {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle {
+		respond 404
+	}
+}
+```
+
+GitHub publishes its webhook source ranges under `hooks` at `https://api.github.com/meta`; they change,
+so update the list if you restrict by address.
+
+**Check** it:
+
+```sh
+curl -s 127.0.0.1:8787/healthz      # ok
+journalctl -u orca-direct-webhook -f
+```
+
+**Upgrade** by installing the new version and restarting. **Roll back** the same way with the
+previous version.
+
+```sh
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.5.0'
+sudo systemctl restart orca-direct-webhook
+```
+
+Pending wakes are sent before the service stops, so a restart loses nothing it has already accepted.

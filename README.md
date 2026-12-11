@@ -46,32 +46,10 @@ It has no dependencies outside the standard library and needs Python 3.12 or new
 
 ## Configuration
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. |
-| `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other bots get 404. |
-| `ALLOWED_PROJECTS` | empty | Comma-separated Orca project names as `orca repo list` shows them, matched exactly. Other projects get 404. |
-| `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path under systemd. |
-| `ORCA_FROM` | `orca-direct-webhook` | Sender name passed as `--from`. The CLI needs it when run outside an Orca terminal. |
-| `LISTEN_HOST` | `127.0.0.1` | Address to listen on. |
-| `LISTEN_PORT` | `8787` | Port to listen on. |
-| `DEBOUNCE_SECONDS` | `10` | Quiet time before sending: the message for a PR or issue goes out once no new event for it arrived for this long. Each event restarts the wait. `0` sends right away. |
-| `COALESCE_SECONDS` | `60` | Upper limit on the wait, counted from the first event for that PR or issue, so a steady stream of events still gets through. |
-| `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413. |
-| `IGNORE_SENDERS` | empty | GitHub logins whose events are dropped, e.g. `dependabot[bot]`. |
-| `EVENTS` | see below | Event filter as `event` or `event:action`, comma-separated. |
-| `LOG_LEVEL` | `INFO` | Log level. |
-
-By default these send a message:
-
-- `pull_request`: opened, reopened, closed (merged or not), ready_for_review
-- `pull_request_review`: submitted
-- `pull_request_review_comment` and `issue_comment`: created
-- `issues`: opened, labeled, closed
-- `check_suite` and `workflow_run`: completed, but only when they did not succeed or belong to a PR
-
-Pushes to a PR (`synchronize`) are left out because they are too frequent. Everything else gets a
-200 and is ignored. `ping` gets 200 and wakes no one.
+The service is configured with environment variables. To start, you need `GH_WEBHOOK_SECRET` and
+`ALLOWED_BOTS` and/or `ALLOWED_PROJECTS`. All variables, the default event filter and how to run it
+as a systemd service are in
+[USAGE.md](https://github.com/matb/orca-direct-webhook/blob/main/USAGE.md).
 
 ## GitHub setup
 
@@ -84,19 +62,6 @@ In the organization or repository settings, add a webhook:
   issues, check suites and workflow runs
 
 After saving, *Recent Deliveries* should show the ping answered with `pong`.
-
-## Running behind a proxy
-
-GitHub can call the service directly if it can reach it. Usually you put a TLS reverse proxy (Caddy,
-nginx) in front and keep the service on `127.0.0.1`.
-
-It also works behind a webhook forwarding proxy, as long as that proxy:
-
-- forwards the request body byte for byte, since the signature covers the exact bytes;
-- keeps the `X-Hub-Signature-256`, `X-GitHub-Event` and `X-GitHub-Delivery` headers;
-- can reach `https://<public host>/gh-webhook/<kind>/<name>` over the network.
-
-If the proxy sends each hook to one fixed URL, set up one hook per bot or project.
 
 ## Security notes
 
