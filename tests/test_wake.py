@@ -1,3 +1,4 @@
+import logging
 import os
 import stat
 import sys
@@ -58,11 +59,14 @@ def test_untrusted_text_cannot_break_out_of_fence():
 def test_cli_args_are_a_list_without_shell():
     rec = extract("pull_request", pr_payload())
     wake = build_wake("Release Bot", rec.repo, rec.number, [rec])
-    args = cli_args("/usr/bin/orca", wake)
+    assert cli_args("/usr/bin/orca", wake)[3:5] == ["--from", "orca-direct-webhook"]
+    args = cli_args("/usr/bin/orca", wake, "my-webhook")
     assert args == [
         "/usr/bin/orca",
         "orchestration",
         "send",
+        "--from",
+        "my-webhook",
         "--to",
         "bot:Release Bot",
         "--type",
@@ -104,9 +108,17 @@ def test_sender_invokes_fake_cli(tmp_path, monkeypatch):
     cli = _fake_cli(tmp_path, RECORDER)
     rec = extract("issue_comment", issue_comment_payload(body="it's $(rm -rf /) `x`"))
     wake = build_wake("Bot; rm -rf /", rec.repo, rec.number, [rec])
-    assert OrcaSender(cli, sleep=lambda s: None).send(wake)
+    assert OrcaSender(cli, "hook-sender", sleep=lambda s: None).send(wake)
     (call,) = [json.loads(line) for line in log.read_text().splitlines()]
-    assert call["argv"][:5] == ["orchestration", "send", "--to", "bot:Bot; rm -rf /", "--type"]
+    assert call["argv"][:7] == [
+        "orchestration",
+        "send",
+        "--from",
+        "hook-sender",
+        "--to",
+        "bot:Bot; rm -rf /",
+        "--type",
+    ]
     assert call["stdin"] == wake.body
 
 
@@ -121,6 +133,34 @@ def test_sender_retries_with_backoff(tmp_path, monkeypatch):
     assert OrcaSender(cli, attempts=4, backoff=1.0, sleep=sleeps.append).send(wake)
     assert sleeps == [1.0, 2.0]
     assert len(log.read_text().splitlines()) == 1
+
+
+NEEDS_FROM = """
+import sys
+if "--from" not in sys.argv:
+    print("Error: no_active_sender_terminal: Could not determine the calling terminal")
+    sys.exit(1)
+sys.stdin.read()
+print("messageId=msg_1")
+"""
+
+
+def test_sender_passes_from_like_the_real_cli_requires(tmp_path):
+    cli = _fake_cli(tmp_path, NEEDS_FROM)
+    rec = extract("pull_request", pr_payload())
+    wake = build_wake("Bot", rec.repo, rec.number, [rec])
+    assert OrcaSender(cli, attempts=1).send(wake)
+
+
+def test_final_error_log_carries_cli_output(tmp_path, caplog):
+    cli = _fake_cli(tmp_path, "import sys; sys.stderr.write('runtime not reachable'); sys.exit(3)")
+    rec = extract("pull_request", pr_payload())
+    wake = build_wake("Bot", rec.repo, rec.number, [rec])
+    with caplog.at_level(logging.INFO, logger="orca_direct_webhook.wake"):
+        assert not OrcaSender(cli, attempts=2, sleep=lambda s: None).send(wake)
+    final = caplog.records[-1]
+    assert final.levelno == logging.ERROR
+    assert final.fields["error"] == "exit 3: runtime not reachable"
 
 
 def test_sender_gives_up_without_raising(tmp_path, monkeypatch):

@@ -109,11 +109,14 @@ def build_wake(bot: str, repo: str, number: int | None, events: Sequence[EventRe
     )
 
 
-def cli_args(orca_cli: str, wake: Wake) -> list[str]:
+def cli_args(orca_cli: str, wake: Wake, sender: str = "orca-direct-webhook") -> list[str]:
+    # --from is required: outside an Orca terminal the CLI cannot work out the sender.
     return [
         orca_cli,
         "orchestration",
         "send",
+        "--from",
+        sender,
         "--to",
         f"bot:{wake.bot}",
         "--type",
@@ -129,25 +132,28 @@ class OrcaSender:
     def __init__(
         self,
         orca_cli: str = "orca",
+        sender: str = "orca-direct-webhook",
         attempts: int = 4,
         backoff: float = 2.0,
         timeout: float = 60.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.orca_cli = orca_cli
+        self.sender = sender
         self.attempts = attempts
         self.backoff = backoff
         self.timeout = timeout
         self.sleep = sleep
 
     def send(self, wake: Wake) -> bool:
-        args = cli_args(self.orca_cli, wake)
+        args = cli_args(self.orca_cli, wake, self.sender)
         fields = {
             "bot": wake.bot,
             "repo": wake.repo,
             "number": wake.number,
             "events": wake.event_count,
         }
+        error = ""
         for attempt in range(1, self.attempts + 1):
             try:
                 proc = subprocess.run(
@@ -161,10 +167,8 @@ class OrcaSender:
                 if proc.returncode == 0:
                     log(logger, logging.INFO, "wake sent", attempt=attempt, **fields)
                     return True
-                error = (
-                    f"exit {proc.returncode}: "
-                    + proc.stderr.decode("utf-8", "replace").strip()[:500]
-                )
+                output = proc.stderr.strip() or proc.stdout.strip()
+                error = f"exit {proc.returncode}: " + output.decode("utf-8", "replace")[:500]
             except subprocess.TimeoutExpired:
                 error = f"timed out after {self.timeout}s"
             except OSError as exc:
@@ -172,5 +176,5 @@ class OrcaSender:
             log(logger, logging.WARNING, "orca cli failed", attempt=attempt, error=error, **fields)
             if attempt < self.attempts:
                 self.sleep(self.backoff * (2 ** (attempt - 1)))
-        log(logger, logging.ERROR, "wake dropped after retries", **fields)
+        log(logger, logging.ERROR, "wake dropped after retries", error=error, **fields)
         return False

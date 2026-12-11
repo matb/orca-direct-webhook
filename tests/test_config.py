@@ -14,6 +14,7 @@ def test_defaults():
     cfg = Config.from_env({"GH_WEBHOOK_SECRET": "hunter2-secret"})
     assert cfg.allowed_bots == frozenset()
     assert cfg.orca_cli == "orca"
+    assert cfg.orca_from == "orca-direct-webhook"
     assert (cfg.listen_host, cfg.listen_port) == ("127.0.0.1", 8787)
     assert cfg.coalesce_seconds == 20
     assert cfg.max_body_bytes == 10 * 1024 * 1024
@@ -27,6 +28,7 @@ def test_parses_values():
             "GH_WEBHOOK_SECRET": "x",
             "ALLOWED_BOTS": "Release Bot, Other: Bot ,",
             "ORCA_CLI": "/opt/orca",
+            "ORCA_FROM": "github-hooks",
             "LISTEN_HOST": "::1",
             "LISTEN_PORT": "9000",
             "COALESCE_SECONDS": "1.5",
@@ -37,6 +39,7 @@ def test_parses_values():
     )
     assert cfg.allowed_bots == {"Release Bot", "Other: Bot"}
     assert cfg.orca_cli == "/opt/orca"
+    assert cfg.orca_from == "github-hooks"
     assert cfg.listen_port == 9000
     assert cfg.max_body_bytes == 1000
     assert cfg.coalesce_seconds == 1.5

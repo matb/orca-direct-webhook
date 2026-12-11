@@ -10,7 +10,8 @@ GitHub posts to `https://<host>/gh-webhook/<bot name>`, for example `/gh-webhook
 The service checks the signature, keeps the events worth acting on, and runs:
 
 ```sh
-orca orchestration send --to 'bot:Release Bot' --type handoff --subject '...' --body-file -
+orca orchestration send --from orca-direct-webhook --to 'bot:Release Bot' \
+  --type handoff --subject '...' --body-file -
 ```
 
 Events about the same PR or issue that arrive close together are sent as one message.
@@ -37,6 +38,7 @@ waking a real bot, set `ORCA_CLI` to a script that just records its input.
 | `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. |
 | `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other names get 404; empty refuses all. |
 | `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path under systemd. |
+| `ORCA_FROM` | `orca-direct-webhook` | Sender name passed as `--from`. The CLI needs it when run outside an Orca terminal. |
 | `LISTEN_HOST` | `127.0.0.1` | Address to listen on. |
 | `LISTEN_PORT` | `8787` | Port to listen on. |
 | `COALESCE_SECONDS` | `20` | How long to collect events for one PR or issue before waking the bot. |

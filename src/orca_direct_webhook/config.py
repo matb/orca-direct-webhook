@@ -24,6 +24,7 @@ class Config:
     secret: bytes = field(repr=False)
     allowed_bots: frozenset[str]
     orca_cli: str = "orca"
+    orca_from: str = "orca-direct-webhook"
     listen_host: str = "127.0.0.1"
     listen_port: int = 8787
     coalesce_seconds: float = 20.0
@@ -66,6 +67,7 @@ class Config:
             secret=secret.encode("utf-8"),
             allowed_bots=frozenset(_csv(env.get("ALLOWED_BOTS"))),
             orca_cli=env.get("ORCA_CLI", "").strip() or "orca",
+            orca_from=env.get("ORCA_FROM", "").strip() or "orca-direct-webhook",
             listen_host=env.get("LISTEN_HOST", "").strip() or "127.0.0.1",
             listen_port=port,
             coalesce_seconds=coalesce,

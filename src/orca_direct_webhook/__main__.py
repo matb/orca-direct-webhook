@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     if not config.allowed_bots:
         log(logger, logging.WARNING, "ALLOWED_BOTS is empty: every webhook will get 404")
 
-    sender = OrcaSender(config.orca_cli)
+    sender = OrcaSender(config.orca_cli, config.orca_from)
     coalescer = Coalescer(config.coalesce_seconds, sender.send)
     try:
         server = WebhookServer(config, coalescer)
@@ -69,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         bots=sorted(config.allowed_bots),
         coalesce_seconds=config.coalesce_seconds,
         orca_cli=config.orca_cli,
+        orca_from=config.orca_from,
         events=sorted(config.events),
     )
     try:
