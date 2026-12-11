@@ -39,7 +39,7 @@ curl localhost:8787/healthz   # ok
 ```
 
 `python -m orca_direct_webhook` works too. Run it as the OS user that runs Orca, so the CLI can reach
-it. For a server, see [Deploying as a service](#deploying-as-a-service). Logs are JSON lines on stdout.
+it. Logs are JSON lines on stdout.
 
 The package is on PyPI as [`orca-direct-webhook`](https://pypi.org/project/orca-direct-webhook/).
 It has no dependencies outside the standard library and needs Python 3.12 or newer.
@@ -98,80 +98,6 @@ It also works behind a webhook forwarding proxy, as long as that proxy:
 
 If the proxy sends each hook to one fixed URL, set up one hook per bot or project.
 
-## Deploying as a service
-
-A setup that has worked well on a shared host:
-
-**Install** from PyPI into its own venv, pinned to a version:
-
-```sh
-sudo python3.12 -m venv /opt/orca-direct-webhook/venv
-sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.4.0'
-```
-
-The unit file and env example live in [`deploy/`](deploy/) in this repository; they are not part of
-the package.
-
-**Configure** `/etc/orca-direct-webhook.env` from `deploy/orca-direct-webhook.env.example`. It holds
-the secret, so make it mode 0600, owned by the service user:
-
-```sh
-sudo install -m 600 -o orca -g orca deploy/orca-direct-webhook.env.example /etc/orca-direct-webhook.env
-```
-
-**Run** with the unit in `deploy/` (`Restart=always`, basic hardening). It runs as the same OS user as
-the Orca runtime, so the CLI finds it. systemd sets `HOME` for that user; if the user's home is not
-where Orca keeps its data, add `Environment=HOME=...`. Edit `User=` and `ORCA_CLI` to match your host,
-then:
-
-```sh
-sudo cp deploy/orca-direct-webhook.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now orca-direct-webhook
-```
-
-**Expose** only the webhook route. Keep the service on `127.0.0.1` and put a TLS reverse proxy in
-front that forwards `POST /gh-webhook/*` and nothing else. With Caddy:
-
-```caddy
-webhooks.example.com {
-	@hook {
-		method POST
-		path /gh-webhook/*
-		# remote_ip 203.0.113.10   # optional: your forwarding proxy or GitHub's hook ranges
-	}
-	handle @hook {
-		reverse_proxy 127.0.0.1:8787
-	}
-	handle {
-		respond 404
-	}
-}
-```
-
-GitHub publishes its webhook source ranges under `hooks` at `https://api.github.com/meta`; they change,
-so update the list if you restrict by address.
-
-**Check** it:
-
-```sh
-curl -s 127.0.0.1:8787/healthz      # ok
-journalctl -u orca-direct-webhook -f
-```
-
-**Upgrade** by installing the new version and restarting. **Roll back** the same way with the
-previous version.
-
-```sh
-sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.5.0'
-sudo systemctl restart orca-direct-webhook
-```
-
-Pending wakes are sent before the service stops, so a restart loses nothing it has already accepted.
-
-**Rotate the secret** by generating a new one (`openssl rand -hex 32`), writing it to the env file,
-restarting the service and then updating the secret on every GitHub webhook that points here.
-Deliveries in between fail with 401; redeliver them from *Recent Deliveries* once both sides match.
-
 ## Security notes
 
 - Every request must carry a valid signature for its exact body, or it gets 401.
@@ -180,7 +106,7 @@ Deliveries in between fail with 401; redeliver them from *Recent Deliveries* onc
 - Titles, descriptions and comments come from anyone who can write on GitHub. They are shortened and
   sent inside blocks marked as untrusted, so the agent treats them as data rather than instructions.
 - The CLI is run without a shell. Logs never contain the secret or payloads.
-- Keep the env file readable only by the service user (mode 0600).
+- If you keep the secret in a file, make it readable only by the user that runs the service (mode 0600).
 
 ## Development
 
@@ -193,28 +119,6 @@ python3.12 -m venv .venv
 ```
 
 To try it without waking a real bot, set `ORCA_CLI` to a script that just records its input.
-
-`main` is protected: changes go in through pull requests, and CI (tests on Python 3.12 and 3.13, plus
-a package build) must pass. The ruleset is kept in
-[`.github/rulesets/main.json`](.github/rulesets/main.json); to (re)apply it:
-
-```sh
-gh api -X POST repos/matb/orca-direct-webhook/rulesets --input .github/rulesets/main.json
-```
-
-## Releasing
-
-1. In a pull request, bump `__version__` in `src/orca_direct_webhook/__init__.py` and merge it.
-2. Run the **Release** workflow on `main` (*Actions → Release → Run workflow*, or
-   `gh workflow run release.yml --ref main`).
-
-The workflow runs CI, refuses a version that is already tagged or on PyPI, publishes the build to
-PyPI with trusted publishing, then tags `v<version>` and creates a GitHub release with the files.
-
-One-time setup: on PyPI, add a trusted publisher for owner `matb`, repository
-`orca-direct-webhook`, workflow `release.yml`, environment `pypi` (as a *pending publisher* before the
-first release). In the GitHub repository settings, create the environment `pypi`, optionally
-limited to the `main` branch and with required reviewers.
 
 ## License
 
