@@ -23,6 +23,7 @@ def _csv(value: str | None) -> list[str]:
 class Config:
     secret: bytes = field(repr=False)
     allowed_bots: frozenset[str]
+    allowed_projects: frozenset[str] = frozenset()
     orca_cli: str = "orca"
     orca_from: str = "orca-direct-webhook"
     listen_host: str = "127.0.0.1"
@@ -66,6 +67,7 @@ class Config:
         return cls(
             secret=secret.encode("utf-8"),
             allowed_bots=frozenset(_csv(env.get("ALLOWED_BOTS"))),
+            allowed_projects=frozenset(_csv(env.get("ALLOWED_PROJECTS"))),
             orca_cli=env.get("ORCA_CLI", "").strip() or "orca",
             orca_from=env.get("ORCA_FROM", "").strip() or "orca-direct-webhook",
             listen_host=env.get("LISTEN_HOST", "").strip() or "127.0.0.1",

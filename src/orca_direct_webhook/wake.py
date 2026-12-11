@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from .events import EventRecord
 from .logging_setup import log
+from .projects import ProjectLookupError, agent_addresses, project_repo_ids
 
 logger = logging.getLogger("orca_direct_webhook.wake")
 
@@ -17,7 +18,8 @@ SUBJECT_MAX = 119
 
 @dataclass
 class Wake:
-    bot: str
+    kind: str  # "bot" or "project"
+    target: str
     subject: str
     body: str
     repo: str
@@ -98,9 +100,12 @@ def build_body(repo: str, number: int | None, events: Sequence[EventRecord]) -> 
     return "\n".join(lines) + "\n"
 
 
-def build_wake(bot: str, repo: str, number: int | None, events: Sequence[EventRecord]) -> Wake:
+def build_wake(
+    kind: str, target: str, repo: str, number: int | None, events: Sequence[EventRecord]
+) -> Wake:
     return Wake(
-        bot=bot,
+        kind=kind,
+        target=target,
         subject=build_subject(repo, number, events),
         body=build_body(repo, number, events),
         repo=repo,
@@ -109,7 +114,7 @@ def build_wake(bot: str, repo: str, number: int | None, events: Sequence[EventRe
     )
 
 
-def cli_args(orca_cli: str, wake: Wake, sender: str = "orca-direct-webhook") -> list[str]:
+def cli_args(orca_cli: str, to: str, wake: Wake, sender: str = "orca-direct-webhook") -> list[str]:
     # --from is required: outside an Orca terminal the CLI cannot work out the sender.
     return [
         orca_cli,
@@ -118,7 +123,7 @@ def cli_args(orca_cli: str, wake: Wake, sender: str = "orca-direct-webhook") -> 
         "--from",
         sender,
         "--to",
-        f"bot:{wake.bot}",
+        to,
         "--type",
         "handoff",
         "--subject",
@@ -146,35 +151,97 @@ class OrcaSender:
         self.sleep = sleep
 
     def send(self, wake: Wake) -> bool:
-        args = cli_args(self.orca_cli, wake, self.sender)
-        fields = {
-            "bot": wake.bot,
+        if wake.kind == "bot":
+            return self.send_to(f"bot:{wake.target}", wake)
+        if wake.kind == "project":
+            return self.send_to_project(wake)
+        raise ValueError(f"unknown target kind {wake.kind!r}")
+
+    def send_to_project(self, wake: Wake) -> bool:
+        """Mail every agent open in the project now; never start one."""
+        fields = self._fields(wake)
+        repo_list = self._run(
+            [self.orca_cli, "repo", "list", "--json"], b"", "project lookup", fields
+        )
+        ps = self._run(
+            [self.orca_cli, "worktree", "ps", "--json", "--limit", "1000"],
+            b"",
+            "project lookup",
+            fields,
+        )
+        if repo_list is None or ps is None:
+            return False
+        try:
+            repo_ids = project_repo_ids(repo_list, wake.target)
+            addresses, truncated = agent_addresses(ps, repo_ids)
+        except ProjectLookupError as exc:
+            log(logger, logging.ERROR, "project lookup failed", error=str(exc), **fields)
+            return False
+        if not repo_ids:
+            log(logger, logging.WARNING, "no Orca project with this name", **fields)
+            return False
+        if truncated:
+            log(
+                logger,
+                logging.WARNING,
+                "worktree listing truncated; some agents may be missed",
+                **fields,
+            )
+        if not addresses:
+            log(logger, logging.INFO, "no running agents in project", **fields)
+            return True
+        results = [self.send_to(address, wake) for address in addresses]
+        return all(results)
+
+    def send_to(self, to: str, wake: Wake) -> bool:
+        fields = {**self._fields(wake), "to": to}
+        args = cli_args(self.orca_cli, to, wake, self.sender)
+        if self._run(args, wake.body.encode("utf-8"), "wake", fields) is None:
+            return False
+        log(logger, logging.INFO, "wake sent", **fields)
+        return True
+
+    @staticmethod
+    def _fields(wake: Wake) -> dict[str, object]:
+        return {
+            "kind": wake.kind,
+            "target": wake.target,
             "repo": wake.repo,
             "number": wake.number,
             "events": wake.event_count,
         }
+
+    def _run(self, args: list[str], stdin: bytes, what: str, fields: dict) -> str | None:
+        """Run the CLI with retries; return its stdout, or None once retries are exhausted."""
         error = ""
         for attempt in range(1, self.attempts + 1):
             try:
                 proc = subprocess.run(
                     args,
-                    input=wake.body.encode("utf-8"),
+                    input=stdin,
                     capture_output=True,
                     timeout=self.timeout,
                     check=False,
                     shell=False,
                 )
                 if proc.returncode == 0:
-                    log(logger, logging.INFO, "wake sent", attempt=attempt, **fields)
-                    return True
+                    return proc.stdout.decode("utf-8", "replace")
                 output = proc.stderr.strip() or proc.stdout.strip()
                 error = f"exit {proc.returncode}: " + output.decode("utf-8", "replace")[:500]
             except subprocess.TimeoutExpired:
                 error = f"timed out after {self.timeout}s"
             except OSError as exc:
                 error = f"could not run {self.orca_cli}: {exc}"
-            log(logger, logging.WARNING, "orca cli failed", attempt=attempt, error=error, **fields)
+            log(
+                logger,
+                logging.WARNING,
+                "orca cli failed",
+                step=what,
+                attempt=attempt,
+                error=error,
+                **fields,
+            )
             if attempt < self.attempts:
                 self.sleep(self.backoff * (2 ** (attempt - 1)))
-        log(logger, logging.ERROR, "wake dropped after retries", error=error, **fields)
-        return False
+        log(logger, logging.ERROR, f"{what} dropped after retries", error=error, **fields)
+        return None

@@ -18,19 +18,19 @@ def test_events_for_same_key_coalesce_into_one_wake():
     clock = FakeClock()
     wakes = []
     c = Coalescer(20, wakes.append, clock=clock)
-    c.add("Bot", extract("pull_request", pr_payload("opened")))
+    c.add("bot", "Bot", extract("pull_request", pr_payload("opened")))
     clock.t += 5
-    c.add("Bot", extract("issue_comment", issue_comment_payload()))
-    c.add("Other", extract("pull_request", pr_payload("opened")))
-    c.add("Bot", extract("pull_request", pr_payload("opened", number=8)))
-    c.add("Bot", extract("workflow_run", workflow_run_payload()))
+    c.add("bot", "Bot", extract("issue_comment", issue_comment_payload()))
+    c.add("bot", "Other", extract("pull_request", pr_payload("opened")))
+    c.add("bot", "Bot", extract("pull_request", pr_payload("opened", number=8)))
+    c.add("bot", "Bot", extract("workflow_run", workflow_run_payload()))
     assert c.flush_due() == 0
     clock.t += 15  # 20 s after the first event
     assert c.flush_due() == 1
     clock.t += 5
     assert c.flush_due() == 3
     c.stop()
-    by_key = {(w.bot, w.number): w for w in wakes}
+    by_key = {(w.target, w.number): w for w in wakes}
     assert by_key[("Bot", 7)].event_count == 2
     assert "2 events" in by_key[("Bot", 7)].subject
     assert by_key[("Other", 7)].event_count == 1
@@ -41,9 +41,9 @@ def test_events_for_same_key_coalesce_into_one_wake():
 def test_window_does_not_slide():
     clock = FakeClock()
     c = Coalescer(10, lambda w: None, clock=clock)
-    c.add("Bot", extract("pull_request", pr_payload()))
+    c.add("bot", "Bot", extract("pull_request", pr_payload()))
     clock.t += 9
-    c.add("Bot", extract("pull_request", pr_payload()))
+    c.add("bot", "Bot", extract("pull_request", pr_payload()))
     clock.t += 1
     assert c.flush_due() == 1
     assert c.pending_keys() == []
@@ -54,7 +54,7 @@ def test_cap_events_per_wake():
     wakes = []
     c = Coalescer(1, wakes.append, clock=clock)
     for _ in range(MAX_EVENTS_PER_WAKE + 5):
-        c.add("Bot", extract("issue_comment", issue_comment_payload()))
+        c.add("bot", "Bot", extract("issue_comment", issue_comment_payload()))
     c.flush_due(force=True)
     c.stop()
     (wake,) = wakes
@@ -74,8 +74,8 @@ def test_background_threads_dispatch_and_survive_errors():
 
     c = Coalescer(0.05, dispatch)
     c.start()
-    c.add("Bot", extract("pull_request", pr_payload(number=1)))
-    c.add("Bot", extract("pull_request", pr_payload(number=2)))
+    c.add("bot", "Bot", extract("pull_request", pr_payload(number=1)))
+    c.add("bot", "Bot", extract("pull_request", pr_payload(number=2)))
     assert done.wait(5)
     c.stop()
     assert len(calls) == 2
@@ -85,7 +85,7 @@ def test_stop_flushes_pending():
     calls = []
     c = Coalescer(3600, calls.append)
     c.start()
-    c.add("Bot", extract("pull_request", pr_payload()))
+    c.add("bot", "Bot", extract("pull_request", pr_payload()))
     c.stop()
     assert len(calls) == 1
 
@@ -97,3 +97,17 @@ def test_dedup_lru():
     assert not d.seen("b")
     assert not d.seen("c")  # evicts a
     assert not d.seen("a")
+
+
+def test_bot_and_project_with_same_name_do_not_merge():
+    clock = FakeClock()
+    wakes = []
+    c = Coalescer(1, wakes.append, clock=clock)
+    c.add("bot", "web-app", extract("pull_request", pr_payload()))
+    c.add("project", "web-app", extract("pull_request", pr_payload()))
+    c.flush_due(force=True)
+    c.stop()
+    assert sorted((w.kind, w.target, w.event_count) for w in wakes) == [
+        ("bot", "web-app", 1),
+        ("project", "web-app", 1),
+    ]

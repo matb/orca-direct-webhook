@@ -33,8 +33,12 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         log(logger, logging.ERROR, "invalid configuration", error=str(exc))
         return 2
-    if not config.allowed_bots:
-        log(logger, logging.WARNING, "ALLOWED_BOTS is empty: every webhook will get 404")
+    if not config.allowed_bots and not config.allowed_projects:
+        log(
+            logger,
+            logging.WARNING,
+            "ALLOWED_BOTS and ALLOWED_PROJECTS are empty: every webhook will get 404",
+        )
 
     sender = OrcaSender(config.orca_cli, config.orca_from)
     coalescer = Coalescer(config.coalesce_seconds, sender.send)
@@ -67,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         host=config.listen_host,
         port=server.server_address[1],
         bots=sorted(config.allowed_bots),
+        projects=sorted(config.allowed_projects),
         coalesce_seconds=config.coalesce_seconds,
         orca_cli=config.orca_cli,
         orca_from=config.orca_from,

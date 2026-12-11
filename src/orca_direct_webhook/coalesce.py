@@ -14,7 +14,7 @@ from .wake import Wake, build_wake
 
 logger = logging.getLogger("orca_direct_webhook.coalesce")
 
-Key = tuple[str, str, int | None]
+Key = tuple[str, str, str, int | None]  # kind, target, repo, number
 MAX_EVENTS_PER_WAKE = 50
 
 
@@ -69,8 +69,9 @@ class Coalescer:
         self._timer.start()
         self._worker.start()
 
-    def add(self, bot: str, record: EventRecord) -> None:
-        key: Key = (bot, record.repo, record.number)
+    def add(self, kind: str, target: str, record: EventRecord) -> None:
+        # Keyed on kind too, so a bot and a project with the same name never merge.
+        key: Key = (kind, target, record.repo, record.number)
         with self._cond:
             batch = self._pending.get(key)
             if batch is None:
@@ -91,8 +92,8 @@ class Coalescer:
             now = self._clock()
             due = [k for k, b in self._pending.items() if force or b.deadline <= now]
             batches = [(k, self._pending.pop(k)) for k in due]
-        for (bot, repo, number), batch in batches:
-            wake = build_wake(bot, repo, number, batch.events)
+        for (kind, target, repo, number), batch in batches:
+            wake = build_wake(kind, target, repo, number, batch.events)
             if batch.dropped:
                 wake.body += f"\n({batch.dropped} further events in this window were omitted.)\n"
                 wake.event_count += batch.dropped
@@ -100,7 +101,8 @@ class Coalescer:
                 logger,
                 logging.INFO,
                 "wake queued",
-                bot=bot,
+                kind=kind,
+                target=target,
                 repo=repo,
                 number=number,
                 events=wake.event_count,

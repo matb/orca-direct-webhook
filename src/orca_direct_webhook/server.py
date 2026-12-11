@@ -29,7 +29,11 @@ class TargetKind:
 TARGET_KINDS: dict[str, TargetKind] = {
     "bot": TargetKind(
         allowed=lambda cfg, name: name in cfg.allowed_bots,
-        deliver=lambda srv, name, record: srv.coalescer.add(name, record),
+        deliver=lambda srv, name, record: srv.coalescer.add("bot", name, record),
+    ),
+    "project": TargetKind(
+        allowed=lambda cfg, name: name in cfg.allowed_projects,
+        deliver=lambda srv, name, record: srv.coalescer.add("project", name, record),
     ),
 }
 

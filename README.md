@@ -1,30 +1,37 @@
 # orca-direct-webhook
 
-Receives GitHub webhooks and wakes an Orca bot on the same machine, without Orca Cloud.
+Receives GitHub webhooks and wakes Orca bots or agents on the same machine, without Orca Cloud.
 
 > This is an independent helper tool. It is not affiliated with, endorsed by or part of Orca.
 > It is meant for setups where events cannot go through Orca Cloud, and the only thing it does
 > with Orca is call the local `orca` CLI.
 
-GitHub posts to `https://<host>/gh-webhook/bot/<bot name, URL-encoded>`, for example
-`/gh-webhook/bot/Release%20Bot`. The service checks the signature, keeps the events worth acting on,
-and runs:
+GitHub posts to `https://<host>/gh-webhook/<kind>/<name, URL-encoded>`. The service checks the
+signature, keeps the events worth acting on, and sends a message with the local Orca CLI. There are two
+kinds of target:
 
-```sh
-orca orchestration send --from orca-direct-webhook --to 'bot:Release Bot' \
-  --type handoff --subject '...' --body-file -
-```
+- **bot**: `/gh-webhook/bot/Release%20Bot` wakes that Orca bot:
 
-Events about the same PR or issue that arrive close together are sent as one message.
+  ```sh
+  orca orchestration send --from orca-direct-webhook --to 'bot:Release Bot' \
+    --type handoff --subject '...' --body-file -
+  ```
 
-The `bot` segment is the kind of target. It is the only kind so far; any other path gets 404.
+- **project**: `/gh-webhook/project/web-app` mails every agent that is open in that Orca project
+  (the name `orca repo list` shows) at the moment the message goes out. It looks them up with
+  `orca repo list --json` and `orca worktree ps --json`, then sends each one the same message with
+  `--to orca_session_id:<id>`. It never starts an agent: if none is open, the message is dropped
+  and logged as `no running agents in project`.
+
+Events about the same PR or issue that arrive close together are sent as one message. Any other path
+gets 404.
 
 ## Quick start
 
 ```sh
 python3.12 -m venv venv
 venv/bin/pip install git+https://github.com/matb/orca-direct-webhook.git
-GH_WEBHOOK_SECRET=dev ALLOWED_BOTS='Release Bot' venv/bin/orca-direct-webhook
+GH_WEBHOOK_SECRET=dev ALLOWED_BOTS='Release Bot' ALLOWED_PROJECTS=web-app venv/bin/orca-direct-webhook
 curl localhost:8787/healthz   # ok
 ```
 
@@ -39,18 +46,19 @@ waking a real bot, set `ORCA_CLI` to a script that just records its input.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. |
-| `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other names get 404; empty refuses all. |
+| `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other bots get 404. |
+| `ALLOWED_PROJECTS` | empty | Comma-separated Orca project names as `orca repo list` shows them, matched exactly. Other projects get 404. |
 | `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path under systemd. |
 | `ORCA_FROM` | `orca-direct-webhook` | Sender name passed as `--from`. The CLI needs it when run outside an Orca terminal. |
 | `LISTEN_HOST` | `127.0.0.1` | Address to listen on. |
 | `LISTEN_PORT` | `8787` | Port to listen on. |
-| `COALESCE_SECONDS` | `20` | How long to collect events for one PR or issue before waking the bot. |
+| `COALESCE_SECONDS` | `20` | How long to collect events for one PR or issue before sending. |
 | `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413. |
 | `IGNORE_SENDERS` | empty | GitHub logins whose events are dropped, e.g. `dependabot[bot]`. |
 | `EVENTS` | see below | Event filter as `event` or `event:action`, comma-separated. |
 | `LOG_LEVEL` | `INFO` | Log level. |
 
-By default these wake the bot:
+By default these send a message:
 
 - `pull_request`: opened, reopened, closed (merged or not), ready_for_review
 - `pull_request_review`: submitted
@@ -65,7 +73,7 @@ Pushes to a PR (`synchronize`) are left out because they are too frequent. Every
 
 In the organization or repository settings, add a webhook:
 
-- **Payload URL**: `https://webhooks.example.com/gh-webhook/bot/Release%20Bot` (one webhook per bot)
+- **Payload URL**: `https://webhooks.example.com/gh-webhook/bot/Release%20Bot` (one webhook per bot or project, e.g. `.../gh-webhook/project/web-app`)
 - **Content type**: `application/json`
 - **Secret**: the value of `GH_WEBHOOK_SECRET`, e.g. from `openssl rand -hex 32`
 - **Events**: pull requests, pull request reviews, pull request review comments, issue comments,
@@ -82,9 +90,9 @@ It also works behind a webhook forwarding proxy, as long as that proxy:
 
 - forwards the request body byte for byte, since the signature covers the exact bytes;
 - keeps the `X-Hub-Signature-256`, `X-GitHub-Event` and `X-GitHub-Delivery` headers;
-- can reach `https://<public host>/gh-webhook/bot/<bot>` over the network.
+- can reach `https://<public host>/gh-webhook/<kind>/<name>` over the network.
 
-If the proxy sends each hook to one fixed URL, set up one hook per bot.
+If the proxy sends each hook to one fixed URL, set up one hook per bot or project.
 
 ## Deploying as a service
 
@@ -164,8 +172,9 @@ Deliveries in between fail with 401; redeliver them from *Recent Deliveries* onc
 ## Security notes
 
 - Every request must carry a valid signature for its exact body, or it gets 401.
-- Only bots in `ALLOWED_BOTS` can be woken. Bot names are not secret; the webhook secret is.
+- Only bots in `ALLOWED_BOTS` and projects in `ALLOWED_PROJECTS` can be reached. Their names are
+  not secret; the webhook secret is.
 - Titles, descriptions and comments come from anyone who can write on GitHub. They are shortened and
-  sent inside blocks marked as untrusted, so the bot treats them as data rather than instructions.
+  sent inside blocks marked as untrusted, so the agent treats them as data rather than instructions.
 - The CLI is run without a shell. Logs never contain the secret or payloads.
 - Keep the env file readable only by the service user (mode 0600).

@@ -17,8 +17,8 @@ class RecordingCoalescer:
     def __init__(self):
         self.added = []
 
-    def add(self, bot, record):
-        self.added.append((bot, record))
+    def add(self, kind, target, record):
+        self.added.append((kind, target, record))
 
 
 @pytest.fixture
@@ -27,6 +27,7 @@ def server():
         {
             "GH_WEBHOOK_SECRET": SECRET,
             "ALLOWED_BOTS": f"{BOT},Second: Bot",
+            "ALLOWED_PROJECTS": "web-app",
             "LISTEN_PORT": "0",
             "IGNORE_SENDERS": "dependabot[bot]",
             "MAX_BODY_BYTES": "100000",
@@ -96,7 +97,8 @@ def test_other_routes_404(server, method, path):
 def test_valid_event_accepted_with_url_encoded_bot(server):
     status, _ = post(server, pr_payload())
     assert status == 202
-    ((bot, rec),) = server.coalescer.added
+    ((kind, bot, rec),) = server.coalescer.added
+    assert kind == "bot"
     assert bot == BOT and rec.number == 7
 
 
@@ -173,7 +175,8 @@ def test_forwarded_request_headers_are_fine(server):
     "path",
     [
         "/gh-webhook/" + quote(BOT),  # old form without a kind
-        "/gh-webhook/project/" + quote(BOT),  # unknown kind
+        "/gh-webhook/team/" + quote(BOT),  # unknown kind
+        "/gh-webhook/project/" + quote(BOT),  # a bot name is not a project
         "/gh-webhook/bot/" + quote(BOT) + "/extra",
         "/gh-webhook/bot",
     ],
@@ -190,3 +193,14 @@ def test_parse_target():
     assert parse_target("/gh-webhook/bot/a%2Fb") == ("bot", "a/b")
     assert parse_target("/gh-webhook/Release%20Bot") is None
     assert parse_target("/other/bot/x") is None
+
+
+def test_project_route(server):
+    assert post(server, pr_payload(), path="/gh-webhook/project/web-app")[0] == 202
+    ((kind, target, rec),) = server.coalescer.added
+    assert (kind, target, rec.number) == ("project", "web-app", 7)
+
+
+def test_unknown_project_404(server):
+    assert post(server, pr_payload(), path="/gh-webhook/project/other")[0] == 404
+    assert post(server, pr_payload(), path="/gh-webhook/bot/web-app")[0] == 404
