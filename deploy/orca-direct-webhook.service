@@ -8,7 +8,7 @@ Wants=network-online.target
 Type=simple
 User=orca
 Group=orca
-# Settings, see README. Keep it mode 0600 (or 0640 root:orca).
+# Settings, see README. Mode 0600, owned by the service user.
 EnvironmentFile=/etc/orca-direct-webhook.env
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/orca-direct-webhook/venv/bin/orca-direct-webhook

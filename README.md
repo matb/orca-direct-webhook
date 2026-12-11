@@ -25,8 +25,7 @@ curl localhost:8787/healthz   # ok
 ```
 
 `python -m orca_direct_webhook` works too. Run it as the OS user that runs Orca, so the CLI can reach
-it. For a server, use the systemd unit in `deploy/` with an env file based on
-`deploy/orca-direct-webhook.env.example`. Logs are JSON lines on stdout.
+it. For a server, see [Deploying as a service](#deploying-as-a-service). Logs are JSON lines on stdout.
 
 For development: `pip install -e '.[dev]'`, then `pytest` and `ruff check .`. To try it without
 waking a real bot, set `ORCA_CLI` to a script that just records its input.
@@ -82,6 +81,81 @@ It also works behind a webhook forwarding proxy, as long as that proxy:
 
 If the proxy sends each hook to one fixed URL, set up one hook per bot.
 
+## Deploying as a service
+
+A setup that has worked well on a shared host:
+
+**Install** into its own venv, pinned to a tag or commit:
+
+```sh
+sudo python3.12 -m venv /opt/orca-direct-webhook/venv
+sudo /opt/orca-direct-webhook/venv/bin/pip install \
+  'git+ssh://git@github.com/matb/orca-direct-webhook.git@v0.1.0'
+```
+
+If the repository is private, give the installing user a read-only deploy key for it.
+
+**Configure** `/etc/orca-direct-webhook.env` from `deploy/orca-direct-webhook.env.example`. It holds
+the secret, so make it mode 0600, owned by the service user:
+
+```sh
+sudo install -m 600 -o orca -g orca deploy/orca-direct-webhook.env.example /etc/orca-direct-webhook.env
+```
+
+**Run** with the unit in `deploy/` (`Restart=always`, basic hardening). It runs as the same OS user as
+the Orca runtime, so the CLI finds it. systemd sets `HOME` for that user; if the user's home is not
+where Orca keeps its data, add `Environment=HOME=...`. Edit `User=` and `ORCA_CLI` to match your host,
+then:
+
+```sh
+sudo cp deploy/orca-direct-webhook.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now orca-direct-webhook
+```
+
+**Expose** only the webhook route. Keep the service on `127.0.0.1` and put a TLS reverse proxy in
+front that forwards `POST /gh-webhook/*` and nothing else. With Caddy:
+
+```caddy
+webhooks.example.com {
+	@hook {
+		method POST
+		path /gh-webhook/*
+		# remote_ip 203.0.113.10   # optional: your forwarding proxy or GitHub's hook ranges
+	}
+	handle @hook {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle {
+		respond 404
+	}
+}
+```
+
+GitHub publishes its webhook source ranges under `hooks` at `https://api.github.com/meta`; they change,
+so update the list if you restrict by address.
+
+**Check** it:
+
+```sh
+curl -s 127.0.0.1:8787/healthz      # ok
+journalctl -u orca-direct-webhook -f
+```
+
+**Upgrade** by reinstalling with the new ref and restarting. **Roll back** the same way with the
+previous ref.
+
+```sh
+sudo /opt/orca-direct-webhook/venv/bin/pip install --force-reinstall \
+  'git+ssh://git@github.com/matb/orca-direct-webhook.git@v0.2.0'
+sudo systemctl restart orca-direct-webhook
+```
+
+Pending wakes are sent before the service stops, so a restart loses nothing it has already accepted.
+
+**Rotate the secret** by generating a new one (`openssl rand -hex 32`), writing it to the env file,
+restarting the service and then updating the secret on every GitHub webhook that points here.
+Deliveries in between fail with 401; redeliver them from *Recent Deliveries* once both sides match.
+
 ## Security notes
 
 - Every request must carry a valid signature for its exact body, or it gets 401.
@@ -89,4 +163,4 @@ If the proxy sends each hook to one fixed URL, set up one hook per bot.
 - Titles, descriptions and comments come from anyone who can write on GitHub. They are shortened and
   sent inside blocks marked as untrusted, so the bot treats them as data rather than instructions.
 - The CLI is run without a shell. Logs never contain the secret or payloads.
-- Keep the env file readable only by root and the service user.
+- Keep the env file readable only by the service user (mode 0600).
