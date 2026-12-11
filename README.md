@@ -2,6 +2,10 @@
 
 Receives GitHub webhooks and wakes an Orca bot on the same machine, without Orca Cloud.
 
+> This is an independent helper tool. It is not affiliated with, endorsed by or part of Orca.
+> It is meant for setups where events cannot go through Orca Cloud, and the only thing it does
+> with Orca is call the local `orca` CLI.
+
 GitHub posts to `https://<host>/gh-webhook/<bot name>`, for example `/gh-webhook/Release%20Bot`.
 The service checks the signature, keeps the events worth acting on, and runs:
 
