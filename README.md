@@ -106,7 +106,7 @@ A setup that has worked well on a shared host:
 
 ```sh
 sudo python3.12 -m venv /opt/orca-direct-webhook/venv
-sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.1.0'
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.4.0'
 ```
 
 The unit file and env example live in [`deploy/`](deploy/) in this repository; they are not part of
@@ -162,7 +162,7 @@ journalctl -u orca-direct-webhook -f
 previous version.
 
 ```sh
-sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.2.0'
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==0.5.0'
 sudo systemctl restart orca-direct-webhook
 ```
 
