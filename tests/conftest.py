@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+import stat
+import sys
+
 import pytest
 
 from orca_direct_webhook.events import DEFAULT_EVENTS, parse_event_filter
@@ -67,3 +71,18 @@ def workflow_run_payload(conclusion="failure", prs=None):
         "repository": repo(),
         "sender": sender(),
     }
+
+
+def make_fake_cli(tmp_path, script_body: str) -> str:
+    """Write a fake Orca CLI that runs script_body with this Python, on any OS."""
+    script = tmp_path / "fake_orca.py"
+    script.write_text(script_body)
+    if os.name == "nt":
+        # Test-only wrapper: Windows cannot run a .py file directly.
+        path = tmp_path / "fake-orca.bat"
+        path.write_text(f'@"{sys.executable}" "{script}" %*\r\n')
+    else:
+        path = tmp_path / "fake-orca"
+        path.write_text(f"#!{sys.executable}\n{script_body}")
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return str(path)

@@ -27,7 +27,8 @@ Before you push, run what CI runs:
 ```
 
 To try the service without waking a real bot, set `ORCA_CLI` to a script that only records its
-arguments and standard input.
+arguments and standard input. On Windows it has to be an `.exe`, because `.bat` and `.cmd` files
+are refused.
 
 ## Pull requests
 

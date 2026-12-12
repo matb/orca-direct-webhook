@@ -9,7 +9,7 @@ See the [README](README.md) for what the service does and a quick start.
 | `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. |
 | `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other bots get 404. |
 | `ALLOWED_PROJECTS` | empty | Comma-separated Orca project names as `orca repo list` shows them, matched exactly. Other projects get 404. |
-| `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path under systemd. |
+| `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path when a service manager runs it. On Windows it must be an `.exe`: `.bat` and `.cmd` files are refused, because `cmd.exe` would re-parse text from GitHub. |
 | `ORCA_FROM` | `orca-direct-webhook` | Sender name passed as `--from`. The CLI needs it when run outside an Orca terminal. |
 | `LISTEN_HOST` | `127.0.0.1` | Address to listen on. |
 | `LISTEN_PORT` | `8787` | Port to listen on. |
@@ -31,7 +31,22 @@ By default these send a message:
 Pushes to a PR (`synchronize`) are left out because they are too frequent. Everything else gets a
 200 and is ignored. `ping` gets 200 and wakes no one.
 
-## Deploying as a service
+## Running as a service
+
+The service is one command, `orca-direct-webhook`, configured only through environment variables, so
+any service manager can run it. Whatever you use:
+
+- run it as the OS user that runs Orca, so the Orca CLI finds its data;
+- set `ORCA_CLI` to the CLI's absolute path, since service managers use a minimal `PATH`;
+- keep the secret readable only by that user;
+- restart it on failure. On stop it sends the messages it is still holding, so a restart loses
+  nothing it has accepted.
+
+On **macOS**, a launchd agent in `~/Library/LaunchAgents` with `ProgramArguments`,
+`EnvironmentVariables` and `KeepAlive` does this. On **Windows**, use a service wrapper such as
+[NSSM](https://nssm.cc/) or a Task Scheduler task that starts at logon as the Orca user.
+
+### Linux with systemd
 
 A setup that has worked well on a shared host:
 
@@ -106,4 +121,3 @@ sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==<new ve
 sudo systemctl restart orca-direct-webhook
 ```
 
-Pending wakes are sent before the service stops, so a restart loses nothing it has already accepted.

@@ -13,23 +13,35 @@ Orca is calling the local `orca` CLI.*
 
 ## Requirements
 
-- Linux and Python 3.12 or newer
-- The Orca CLI on the same host, run as the same OS user
-- An HTTPS endpoint GitHub can reach, usually a TLS reverse proxy in front of the service
+- Python 3.12 or newer, on any operating system (tested on Linux, macOS and Windows)
+- The Orca CLI on the same machine, used by the same OS user
+- An HTTPS URL that GitHub can reach, usually a TLS reverse proxy in front of the service
 
 ## Quick start
 
+Install it with [pipx](https://pipx.pypa.io/), or with `pip` into a virtual environment:
+
 ```sh
-python3.12 -m venv venv
-venv/bin/pip install orca-direct-webhook
-GH_WEBHOOK_SECRET=dev ALLOWED_BOTS='Release Bot' ALLOWED_PROJECTS=web-app venv/bin/orca-direct-webhook
-curl localhost:8787/healthz   # ok
+pipx install orca-direct-webhook
 ```
 
-Run it as the OS user that runs Orca, so the CLI can reach it. `python -m orca_direct_webhook` works
-too, and logs are JSON lines on stdout. Then point a GitHub webhook at it, as described
-under GitHub setup below. For a production setup with systemd and a reverse proxy, see
-[USAGE.md](https://github.com/matb/orca-direct-webhook/blob/main/USAGE.md#deploying-as-a-service).
+Start it with a secret and the bots or projects it may wake. On Linux and macOS:
+
+```sh
+GH_WEBHOOK_SECRET=dev ALLOWED_BOTS='Release Bot' ALLOWED_PROJECTS=web-app orca-direct-webhook
+```
+
+On Windows (PowerShell):
+
+```powershell
+$env:GH_WEBHOOK_SECRET = 'dev'; $env:ALLOWED_BOTS = 'Release Bot'; $env:ALLOWED_PROJECTS = 'web-app'
+orca-direct-webhook
+```
+
+`curl http://localhost:8787/healthz` answers `ok`. `python -m orca_direct_webhook` works too, and
+logs are JSON lines on stdout. Run it as the OS user that runs Orca, so the CLI can reach it, then
+point a GitHub webhook at it as described under GitHub setup below. To keep it running as a
+service, see [USAGE.md](https://github.com/matb/orca-direct-webhook/blob/main/USAGE.md#running-as-a-service).
 
 ## How it works
 
@@ -61,7 +73,7 @@ message. Each new event restarts the wait, up to `COALESCE_SECONDS` (60) after t
 
 The service is configured with environment variables. To start, you need `GH_WEBHOOK_SECRET` and
 `ALLOWED_BOTS` and/or `ALLOWED_PROJECTS`. All variables, the default event filter and how to run it
-as a systemd service are in
+as a service are in
 [USAGE.md](https://github.com/matb/orca-direct-webhook/blob/main/USAGE.md).
 
 ## GitHub setup

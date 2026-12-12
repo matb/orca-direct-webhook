@@ -7,13 +7,19 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [1.0.0] - Unreleased
 
-First stable release. No functional changes since 0.4.0.
+First stable release.
 
 ### Added
 
-- Tested on Python 3.14.
+- Runs on any operating system with Python 3.12 or newer; CI now also tests macOS and Windows,
+  and Python 3.14.
 - `SECURITY.md` with private vulnerability reporting, `CONTRIBUTING.md` and this changelog.
 - Configuration reference and service deployment guide in `USAGE.md`.
+
+### Security
+
+- On Windows, `ORCA_CLI` may not be a `.bat` or `.cmd` file: `cmd.exe` would re-parse text from
+  GitHub, such as label names, in the arguments. The service refuses to start with one.
 
 ## [0.4.0] - 2026-12-11
 
