@@ -65,6 +65,8 @@ After saving, *Recent Deliveries* should show the ping answered with `pong`.
 
 ## Security notes
 
+To report a vulnerability, see [SECURITY.md](https://github.com/matb/orca-direct-webhook/blob/main/SECURITY.md).
+
 - Every request must carry a valid signature for its exact body, or it gets 401.
 - Only bots in `ALLOWED_BOTS` and projects in `ALLOWED_PROJECTS` can be reached. Their names are
   not secret; the webhook secret is.
