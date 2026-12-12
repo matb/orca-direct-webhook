@@ -7,9 +7,11 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
 ### Added
 
-- Python 3.15 support: CI now also tests Python 3.15.
+- Python 3.15 is now supported, and CI now also tests Python 3.15.
 
 ## [1.0.0] - 2026-12-12
 
@@ -45,6 +47,7 @@ First release on PyPI.
 - Text written on GitHub is shortened and passed to the agent inside blocks marked as untrusted.
 - `/healthz` endpoint, JSON line logs, and a systemd unit with an example environment file.
 
-[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/matb/orca-direct-webhook/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/matb/orca-direct-webhook/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/matb/orca-direct-webhook/releases/tag/v0.4.0
