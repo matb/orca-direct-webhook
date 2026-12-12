@@ -27,6 +27,7 @@
         "required_status_checks": [
           { "context": "test (3.12)" },
           { "context": "test (3.13)" },
+          { "context": "test (3.14)" },
           { "context": "build" }
         ]
       }

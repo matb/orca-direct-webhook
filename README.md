@@ -1,5 +1,10 @@
 # orca-direct-webhook
 
+[![CI](https://github.com/matb/orca-direct-webhook/actions/workflows/ci.yml/badge.svg)](https://github.com/matb/orca-direct-webhook/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/orca-direct-webhook)](https://pypi.org/project/orca-direct-webhook/)
+[![Python](https://img.shields.io/pypi/pyversions/orca-direct-webhook)](https://pypi.org/project/orca-direct-webhook/)
+[![License: MIT](https://img.shields.io/pypi/l/orca-direct-webhook)](https://github.com/matb/orca-direct-webhook/blob/main/LICENSE)
+
 Receives GitHub webhooks and wakes Orca bots or agents on the same machine, without Orca Cloud.
 
 > This is an independent helper tool. It is not affiliated with, endorsed by or part of Orca.
@@ -87,6 +92,9 @@ python3.12 -m venv .venv
 
 To try it without waking a real bot, set `ORCA_CLI` to a script that just records its input.
 
+Contributions are welcome: see [CONTRIBUTING.md](https://github.com/matb/orca-direct-webhook/blob/main/CONTRIBUTING.md). Changes are listed
+in [CHANGELOG.md](https://github.com/matb/orca-direct-webhook/blob/main/CHANGELOG.md).
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/matb/orca-direct-webhook/blob/main/LICENSE).

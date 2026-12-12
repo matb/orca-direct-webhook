@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html): from 1.0.0 on, the configuration
+variables and the webhook URL paths only change incompatibly in a new major version.
+
+## [1.0.0] - Unreleased
+
+First stable release. No functional changes since 0.4.0.
+
+### Added
+
+- Tested on Python 3.14.
+- `SECURITY.md` with private vulnerability reporting, `CONTRIBUTING.md` and this changelog.
+- Configuration reference and service deployment guide in `USAGE.md`.
+
+## [0.4.0] - 2026-12-11
+
+First release on PyPI.
+
+### Added
+
+- Webhook endpoints `/gh-webhook/bot/<name>` (wakes an Orca bot) and
+  `/gh-webhook/project/<name>` (messages every agent open in an Orca project), restricted to
+  `ALLOWED_BOTS` and `ALLOWED_PROJECTS`.
+- HMAC-SHA256 signature check over the exact request body, duplicate delivery detection and a
+  request size limit (`MAX_BODY_BYTES`).
+- Event filter (`EVENTS`) with sensible defaults, and `IGNORE_SENDERS` to drop events from bots
+  such as Dependabot.
+- Debouncing per target and PR or issue: one message once `DEBOUNCE_SECONDS` (default 10) pass
+  without a new event, at most `COALESCE_SECONDS` (default 60) after the first one.
+- Text written on GitHub is shortened and passed to the agent inside blocks marked as untrusted.
+- `/healthz` endpoint, JSON line logs, and a systemd unit with an example environment file.
+
+[1.0.0]: https://github.com/matb/orca-direct-webhook/compare/v0.4.0...v1.0.0
+[0.4.0]: https://github.com/matb/orca-direct-webhook/releases/tag/v0.4.0
