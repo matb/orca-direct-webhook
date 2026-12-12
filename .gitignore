@@ -5,3 +5,9 @@ __pycache__/
 .ruff_cache/
 build/
 dist/
+.coverage
+htmlcov/
+.mypy_cache/
+.idea/
+.vscode/
+.DS_Store

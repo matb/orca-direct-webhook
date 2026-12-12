@@ -7,8 +7,8 @@ Fixes are released as a new version; there are no backports.
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x (latest) | yes |
-| < 0.4 | no |
+| 1.0.x (latest) | yes |
+| < 1.0 | no |
 
 ## Reporting a vulnerability
 
