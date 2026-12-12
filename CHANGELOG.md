@@ -5,7 +5,9 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): from 1.0.0 on, the configuration
 variables and the webhook URL paths only change incompatibly in a new major version.
 
-## [1.0.0] - Unreleased
+## [Unreleased]
+
+## [1.0.0] - 2026-12-12
 
 First stable release.
 
@@ -39,5 +41,6 @@ First release on PyPI.
 - Text written on GitHub is shortened and passed to the agent inside blocks marked as untrusted.
 - `/healthz` endpoint, JSON line logs, and a systemd unit with an example environment file.
 
+[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/matb/orca-direct-webhook/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/matb/orca-direct-webhook/releases/tag/v0.4.0
