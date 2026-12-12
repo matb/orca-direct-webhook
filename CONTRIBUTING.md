@@ -47,7 +47,9 @@ Maintainers release from `main`:
 
 1. In a pull request, set `__version__` in `src/orca_direct_webhook/__init__.py`, turn the
    `Unreleased` section of `CHANGELOG.md` into `## [<version>] - <YYYY-MM-DD>`, and add a new empty
-   `## [Unreleased]` section above it.
+   `## [Unreleased]` section above it. At the bottom, point
+   `[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v<version>...HEAD` at the new
+   version and add `[<version>]: https://github.com/matb/orca-direct-webhook/compare/v<previous>...v<version>`.
 2. After merging, run the Release workflow. It refuses to run if the version is already released
    or its changelog entry has no date. It publishes to PyPI, then tags `v<version>` and creates the
    GitHub release with that version's changelog section as the notes.
