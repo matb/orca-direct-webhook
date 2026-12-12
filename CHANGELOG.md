@@ -7,6 +7,10 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.15 support: CI now also tests Python 3.15.
+
 ## [1.0.0] - 2026-12-12
 
 First stable release.
