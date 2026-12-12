@@ -42,23 +42,30 @@ sudo python3.12 -m venv /opt/orca-direct-webhook/venv
 sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==1.0.0'
 ```
 
-The unit file and env example live in [`deploy/`](deploy/) in this repository; they are not part of
-the package.
+The systemd unit and the example environment file are not part of the package. Fetch them from the
+release you installed:
 
-**Configure** `/etc/orca-direct-webhook.env` from `deploy/orca-direct-webhook.env.example`. It holds
+```sh
+v=1.0.0
+for f in orca-direct-webhook.service orca-direct-webhook.env.example; do
+  curl -fsSLO "https://raw.githubusercontent.com/matb/orca-direct-webhook/v$v/deploy/$f"
+done
+```
+
+**Configure** `/etc/orca-direct-webhook.env` from `orca-direct-webhook.env.example`. It holds
 the secret, so make it mode 0600, owned by the service user:
 
 ```sh
-sudo install -m 600 -o orca -g orca deploy/orca-direct-webhook.env.example /etc/orca-direct-webhook.env
+sudo install -m 600 -o orca -g orca orca-direct-webhook.env.example /etc/orca-direct-webhook.env
 ```
 
-**Run** with the unit in `deploy/` (`Restart=always`, basic hardening). It runs as the same OS user as
+**Run** with the unit file (`Restart=always`, basic hardening). It runs as the same OS user as
 the Orca runtime, so the CLI finds it. systemd sets `HOME` for that user; if the user's home is not
 where Orca keeps its data, add `Environment=HOME=...`. Edit `User=` and `ORCA_CLI` to match your host,
 then:
 
 ```sh
-sudo cp deploy/orca-direct-webhook.service /etc/systemd/system/
+sudo cp orca-direct-webhook.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now orca-direct-webhook
 ```
 
@@ -95,7 +102,7 @@ journalctl -u orca-direct-webhook -f
 previous version.
 
 ```sh
-sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==1.0.1'
+sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==<new version>'
 sudo systemctl restart orca-direct-webhook
 ```
 
