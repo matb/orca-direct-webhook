@@ -28,6 +28,8 @@
           { "context": "test (3.12)" },
           { "context": "test (3.13)" },
           { "context": "test (3.14)" },
+          { "context": "test (macOS)" },
+          { "context": "test (Windows)" },
           { "context": "build" }
         ]
       }

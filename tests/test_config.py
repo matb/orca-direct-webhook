@@ -1,6 +1,6 @@
 import pytest
 
-from orca_direct_webhook.config import Config, ConfigError
+from orca_direct_webhook.config import Config, ConfigError, check_cli
 
 
 def test_requires_secret():
@@ -71,3 +71,18 @@ def test_parses_values():
 def test_rejects_bad_values(key, value):
     with pytest.raises(ConfigError):
         Config.from_env({"GH_WEBHOOK_SECRET": "x", key: value})
+
+
+@pytest.mark.parametrize("cli", ["orca.cmd", r"C:\\Tools\\orca.BAT"])
+def test_batch_file_cli_is_refused_on_windows(cli):
+    with pytest.raises(ConfigError, match="batch file"):
+        check_cli(cli, platform="nt")
+
+
+@pytest.mark.parametrize("cli", ["orca", r"C:\\Tools\\orca.exe"])
+def test_executable_cli_is_accepted_on_windows(cli):
+    assert check_cli(cli, platform="nt") == cli
+
+
+def test_batch_file_cli_is_fine_elsewhere():
+    assert check_cli("orca.cmd", platform="posix") == "orca.cmd"

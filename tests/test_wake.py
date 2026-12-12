@@ -1,9 +1,7 @@
 import logging
 import os
-import stat
-import sys
 
-from conftest import issue_comment_payload, pr_payload, workflow_run_payload
+from conftest import issue_comment_payload, make_fake_cli, pr_payload, workflow_run_payload
 
 from orca_direct_webhook.events import extract
 from orca_direct_webhook.wake import OrcaSender, build_wake, cli_args
@@ -82,10 +80,7 @@ def test_cli_args_are_a_list_without_shell():
 
 
 def _fake_cli(tmp_path, script_body):
-    path = tmp_path / "fake-orca"
-    path.write_text(f"#!{sys.executable}\n{script_body}")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
-    return str(path)
+    return make_fake_cli(tmp_path, script_body)
 
 
 RECORDER = """

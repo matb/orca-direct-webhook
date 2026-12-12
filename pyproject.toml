@@ -18,7 +18,7 @@ classifiers = [
     "Environment :: No Input/Output (Daemon)",
     "Intended Audience :: Developers",
     "Intended Audience :: System Administrators",
-    "Operating System :: POSIX :: Linux",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.12",

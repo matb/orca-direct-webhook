@@ -1,10 +1,8 @@
 import json
 import logging
-import stat
-import sys
 
 import pytest
-from conftest import pr_payload
+from conftest import make_fake_cli, pr_payload
 
 from orca_direct_webhook.events import extract
 from orca_direct_webhook.projects import ProjectLookupError, agent_addresses, project_repo_ids
@@ -77,9 +75,7 @@ else:
 
 @pytest.fixture
 def fake_cli(tmp_path, monkeypatch):
-    path = tmp_path / "fake-orca"
-    path.write_text(f"#!{sys.executable}\n{FAKE}")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    path = make_fake_cli(tmp_path, FAKE)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_ORCA_LOG", str(log))
     monkeypatch.setenv("FAKE_REPOS", json.dumps(REPOS))

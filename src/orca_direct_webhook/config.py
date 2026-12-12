@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -65,7 +66,7 @@ class Config:
             secret=secret.encode("utf-8"),
             allowed_bots=frozenset(_csv(env.get("ALLOWED_BOTS"))),
             allowed_projects=frozenset(_csv(env.get("ALLOWED_PROJECTS"))),
-            orca_cli=env.get("ORCA_CLI", "").strip() or "orca",
+            orca_cli=check_cli(env.get("ORCA_CLI", "").strip() or "orca"),
             orca_from=env.get("ORCA_FROM", "").strip() or "orca-direct-webhook",
             listen_host=env.get("LISTEN_HOST", "").strip() or "127.0.0.1",
             listen_port=port,
@@ -85,3 +86,19 @@ def _seconds(env: Mapping[str, str], name: str, default: str) -> float:
     if not 0 <= value < float("inf"):
         raise ConfigError(f"{name} must be >= 0")
     return value
+
+
+def check_cli(cli: str, platform: str = os.name) -> str:
+    """Refuse a batch file as the Orca CLI on Windows.
+
+    Windows runs .bat and .cmd files through cmd.exe, which re-parses the arguments, and the
+    message subject carries text from GitHub (label names, for example). An .exe is run directly.
+    """
+    if platform == "nt":
+        resolved = shutil.which(cli) or cli
+        if resolved.lower().endswith((".bat", ".cmd")):
+            raise ConfigError(
+                f"ORCA_CLI resolves to a batch file ({resolved}); on Windows it must be an "
+                ".exe, because cmd.exe would re-parse text from GitHub in the arguments"
+            )
+    return cli
