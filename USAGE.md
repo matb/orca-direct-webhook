@@ -50,18 +50,19 @@ On **macOS**, a launchd agent in `~/Library/LaunchAgents` with `ProgramArguments
 
 A setup that has worked well on a shared host:
 
-**Install** from PyPI into its own venv, pinned to a version:
+**Install** from PyPI into its own venv, pinned to a version. Set `v` to the release you want;
+1.1.0 is current as of this writing, and [CHANGELOG.md](CHANGELOG.md) lists the latest:
 
 ```sh
+v=1.1.0
 sudo python3.12 -m venv /opt/orca-direct-webhook/venv
-sudo /opt/orca-direct-webhook/venv/bin/pip install 'orca-direct-webhook==1.0.0'
+sudo /opt/orca-direct-webhook/venv/bin/pip install "orca-direct-webhook==$v"
 ```
 
 The systemd unit and the example environment file are not part of the package. Fetch them from the
-release you installed:
+release you installed, in the same shell so `v` is still set:
 
 ```sh
-v=1.0.0
 for f in orca-direct-webhook.service orca-direct-webhook.env.example; do
   curl -fsSLO "https://raw.githubusercontent.com/matb/orca-direct-webhook/v$v/deploy/$f"
 done
