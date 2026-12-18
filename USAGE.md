@@ -6,7 +6,7 @@ See the [README](README.md) for what the service does and a quick start.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. |
+| `GH_WEBHOOK_SECRET` | required | The secret set on the GitHub webhook. Optional when custom sources are set; without it `/gh-webhook/` answers 404. |
 | `ALLOWED_BOTS` | empty | Comma-separated bot names, matched exactly. Other bots get 404. |
 | `ALLOWED_PROJECTS` | empty | Comma-separated Orca project names as `orca repo list` shows them, matched exactly. Other projects get 404. |
 | `ORCA_CLI` | `orca` | Path to the Orca CLI. Use an absolute path when a service manager runs it. On Windows it must be an `.exe`: `.bat` and `.cmd` files are refused, because `cmd.exe` would re-parse text from GitHub. |
@@ -15,9 +15,13 @@ See the [README](README.md) for what the service does and a quick start.
 | `LISTEN_PORT` | `8787` | Port to listen on. |
 | `DEBOUNCE_SECONDS` | `10` | Quiet time before sending: the message for a PR or issue goes out once no new event for it arrived for this long. Each event restarts the wait. `0` sends right away. |
 | `COALESCE_SECONDS` | `60` | Upper limit on the wait, counted from the first event for that PR or issue, so a steady stream of events still gets through. |
-| `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413. |
+| `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413, before the body is read. Applies to GitHub and custom sources. |
 | `IGNORE_SENDERS` | empty | GitHub logins whose events are dropped, e.g. `dependabot[bot]`. |
 | `EVENTS` | see below | Event filter as `event` or `event:action`, comma-separated. |
+| `CUSTOM_SOURCES` | empty | Comma-separated names of [custom sources](#custom-sources). |
+| `PAYLOAD_INLINE_MAX_BYTES` | 32 KiB | Custom-source payloads up to this size go into the message; larger ones are saved to a file. |
+| `PAYLOAD_DIR` | see [custom sources](#custom-sources) | Where larger custom-source payloads are saved. |
+| `DEDUPE_SECONDS` | `600` | How long a custom source's delivery id is remembered, so its retries are sent once. |
 | `LOG_LEVEL` | `INFO` | Log level. |
 
 By default these send a message:
@@ -30,6 +34,57 @@ By default these send a message:
 
 Pushes to a PR (`synchronize`) are left out because they are too frequent. Everything else gets a
 200 and is ignored. `ping` gets 200 and wakes no one.
+
+## Custom sources
+
+Services other than GitHub can wake a bot or project too, as long as they sign their requests the
+way GitHub does: a header with `sha256=<hex HMAC-SHA256 of the raw body>`. Say a transcription
+service should hand finished recordings to `Release Bot`:
+
+```sh
+CUSTOM_SOURCES=transcriber
+CUSTOM_TRANSCRIBER_SECRET=change-me                          # e.g. from openssl rand -hex 32
+CUSTOM_TRANSCRIBER_SIGNATURE_HEADER=X-Transcriber-Signature  # required
+CUSTOM_TRANSCRIBER_EVENT_HEADER=X-Transcriber-Event          # optional, goes in the subject
+CUSTOM_TRANSCRIBER_DELIVERY_HEADER=X-Transcriber-Delivery    # optional, used to drop retries
+```
+
+Source names use letters, digits and `-`; in the variable names they are upper case with `_`
+(`meeting-notes` becomes `CUSTOM_MEETING_NOTES_...`). A source without a secret or signature header
+stops the service at startup.
+
+The service posts to `https://<host>/hook/transcriber/bot/Release%20Bot` (or
+`.../hook/transcriber/project/web-app`), with the same `ALLOWED_BOTS` and `ALLOWED_PROJECTS` as
+GitHub. An unknown source or target gets 404 and a missing or wrong signature 401, as for GitHub.
+
+Each delivery becomes one message, sent right away, with the subject `transcriber: <event>`
+(`webhook` without an event header). It names the source, event and delivery id and holds the
+payload in a block marked as untrusted. A payload over `PAYLOAD_INLINE_MAX_BYTES`, or one that is
+not UTF-8 text, is saved instead to a new file in `PAYLOAD_DIR`, readable only by the service user
+(mode 0600), and the message gives its path. `PAYLOAD_DIR` defaults to
+`~/.local/state/orca-direct-webhook/payloads` (`%LOCALAPPDATA%\orca-direct-webhook\payloads` on
+Windows) and is created with mode 0700. The service does not delete these files. With a delivery
+header, the same delivery id is sent only once within `DEDUPE_SECONDS`.
+
+On the sending side, sign the exact bytes you post. In Python:
+
+```python
+import hashlib, hmac, json, urllib.request
+
+body = json.dumps({"title": "Weekly sync", "text": "..."}).encode()
+signature = "sha256=" + hmac.new(b"change-me", body, hashlib.sha256).hexdigest()
+request = urllib.request.Request(
+    "https://webhooks.example.com/hook/transcriber/bot/Release%20Bot",
+    data=body,
+    headers={
+        "Content-Type": "application/json",
+        "X-Transcriber-Signature": signature,
+        "X-Transcriber-Event": "recording.done",
+        "X-Transcriber-Delivery": "rec-1234",
+    },
+)
+urllib.request.urlopen(request)
+```
 
 ## Running as a service
 
@@ -86,13 +141,14 @@ sudo systemctl daemon-reload && sudo systemctl enable --now orca-direct-webhook
 ```
 
 **Expose** only the webhook route. Keep the service on `127.0.0.1` and put a TLS reverse proxy in
-front that forwards `POST /gh-webhook/*` and nothing else. With Caddy:
+front that forwards `POST /gh-webhook/*` (and `POST /hook/*` for custom sources) and nothing
+else. With Caddy:
 
 ```caddy
 webhooks.example.com {
 	@hook {
 		method POST
-		path /gh-webhook/*
+		path /gh-webhook/* /hook/*
 		# remote_ip 203.0.113.10   # optional: your forwarding proxy or GitHub's hook ranges
 	}
 	handle @hook {

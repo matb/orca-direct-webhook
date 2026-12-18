@@ -77,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
         orca_cli=config.orca_cli,
         orca_from=config.orca_from,
         events=sorted(config.events),
+        github=bool(config.secret),
+        custom_sources=sorted(config.custom_sources),
     )
     try:
         server.serve_forever()

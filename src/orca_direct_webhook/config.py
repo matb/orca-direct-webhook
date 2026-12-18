@@ -5,9 +5,12 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from .custom import CustomSource, SourceConfigError, default_payload_dir, parse_sources
 from .events import DEFAULT_EVENTS, parse_event_filter
 
 DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024
+DEFAULT_PAYLOAD_INLINE_MAX_BYTES = 32 * 1024
+DEFAULT_DEDUPE_SECONDS = 600.0
 
 
 class ConfigError(ValueError):
@@ -36,13 +39,23 @@ class Config:
         default_factory=lambda: parse_event_filter(DEFAULT_EVENTS)
     )
     max_body_bytes: int = DEFAULT_MAX_BODY_BYTES
+    custom_sources: Mapping[str, CustomSource] = field(default_factory=dict)
+    payload_inline_max_bytes: int = DEFAULT_PAYLOAD_INLINE_MAX_BYTES
+    payload_dir: str = field(default_factory=lambda: default_payload_dir(os.environ))
+    dedupe_seconds: float = DEFAULT_DEDUPE_SECONDS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
         env = os.environ if env is None else env
+        try:
+            sources = parse_sources(_csv(env.get("CUSTOM_SOURCES")), env)
+        except SourceConfigError as exc:
+            raise ConfigError(str(exc)) from exc
         secret = env.get("GH_WEBHOOK_SECRET", "")
         if not secret.strip():
-            raise ConfigError("GH_WEBHOOK_SECRET is required")
+            if not sources:
+                raise ConfigError("GH_WEBHOOK_SECRET is required")
+            secret = ""  # custom sources only: /gh-webhook/ answers 404
         try:
             port = int(env.get("LISTEN_PORT", "8787"))
         except ValueError as exc:
@@ -51,12 +64,11 @@ class Config:
             raise ConfigError("LISTEN_PORT out of range")
         debounce = _seconds(env, "DEBOUNCE_SECONDS", "10")
         coalesce = _seconds(env, "COALESCE_SECONDS", "60")
-        try:
-            max_body = int(env.get("MAX_BODY_BYTES", "").strip() or DEFAULT_MAX_BODY_BYTES)
-        except ValueError as exc:
-            raise ConfigError("MAX_BODY_BYTES must be an integer") from exc
-        if max_body <= 0:
-            raise ConfigError("MAX_BODY_BYTES must be > 0")
+        max_body = _positive_int(env, "MAX_BODY_BYTES", DEFAULT_MAX_BODY_BYTES)
+        inline_max = _positive_int(
+            env, "PAYLOAD_INLINE_MAX_BYTES", DEFAULT_PAYLOAD_INLINE_MAX_BYTES
+        )
+        dedupe = _seconds(env, "DEDUPE_SECONDS", str(DEFAULT_DEDUPE_SECONDS))
         events_raw = env.get("EVENTS", "").strip() or DEFAULT_EVENTS
         try:
             events = parse_event_filter(events_raw)
@@ -75,7 +87,21 @@ class Config:
             ignore_senders=frozenset(s.lower() for s in _csv(env.get("IGNORE_SENDERS"))),
             events=events,
             max_body_bytes=max_body,
+            custom_sources=sources,
+            payload_inline_max_bytes=inline_max,
+            payload_dir=env.get("PAYLOAD_DIR", "").strip() or default_payload_dir(env),
+            dedupe_seconds=dedupe,
         )
+
+
+def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
+    try:
+        value = int(env.get(name, "").strip() or default)
+    except ValueError as exc:
+        raise ConfigError(f"{name} must be an integer") from exc
+    if value <= 0:
+        raise ConfigError(f"{name} must be > 0")
+    return value
 
 
 def _seconds(env: Mapping[str, str], name: str, default: str) -> float:

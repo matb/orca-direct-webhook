@@ -95,6 +95,18 @@ class Coalescer:
                 batch.dropped += 1
             self._cond.notify()
 
+    def enqueue(self, wake: Wake) -> None:
+        """Send a ready message without debouncing (custom sources)."""
+        log(
+            logger,
+            logging.INFO,
+            "wake queued",
+            kind=wake.kind,
+            target=wake.target,
+            source=wake.source,
+        )
+        self._queue.put(wake)
+
     def pending_keys(self) -> list[Key]:
         with self._cond:
             return list(self._pending)
