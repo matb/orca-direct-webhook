@@ -7,6 +7,8 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
 ### Added
 
 - Custom sources: services other than GitHub can wake bots and projects at
@@ -58,7 +60,8 @@ First release on PyPI.
 - Text written on GitHub is shortened and passed to the agent inside blocks marked as untrusted.
 - `/healthz` endpoint, JSON line logs, and a systemd unit with an example environment file.
 
-[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/matb/orca-direct-webhook/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/matb/orca-direct-webhook/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/matb/orca-direct-webhook/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/matb/orca-direct-webhook/releases/tag/v0.4.0
