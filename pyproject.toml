@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "orca-direct-webhook"
 dynamic = ["version"]
-description = "GitHub webhook receiver that wakes local Orca bots and agents directly, without Orca Cloud"
+description = "Receives signed webhooks from GitHub and custom sources and wakes local Orca bots and agents, without Orca Cloud"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

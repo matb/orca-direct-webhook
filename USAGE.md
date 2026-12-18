@@ -74,6 +74,12 @@ the folder's saved files together get larger than that, but never the one just s
 only deletes regular files directly in `PAYLOAD_DIR` named the way the service names them
 (`transcriber-20261218T093000Z-<16 hex digits>.json` or `.body`). It does not follow symlinks,
 look into subfolders or touch any other file, so the folder can be shared with other files.
+We recommend setting `PAYLOAD_DIR_MAX_BYTES` (e.g. `1073741824`, 1 GiB), so a burst of large
+payloads cannot fill the disk before the retention cleanup runs.
+
+The signature covers only the body, as with GitHub. Someone who captures a signed request can
+replay it after `DEDUPE_SECONDS` or with a new delivery id, and it will be accepted again. Send
+custom-source requests over TLS only, so they cannot be captured on the way.
 
 On the sending side, sign the exact bytes you post. In Python:
 
@@ -114,11 +120,11 @@ On **macOS**, a launchd agent in `~/Library/LaunchAgents` with `ProgramArguments
 
 A setup that has worked well on a shared host:
 
-**Install** from PyPI into its own venv, pinned to a version. Set `v` to the release you want;
-1.1.0 is current as of this writing, and [CHANGELOG.md](CHANGELOG.md) lists the latest:
+**Install** from PyPI into its own venv, pinned to a version. Set `v` to the latest version on
+[PyPI](https://pypi.org/project/orca-direct-webhook/) (see also [CHANGELOG.md](CHANGELOG.md)):
 
 ```sh
-v=1.1.0
+v=<version>   # the latest on PyPI, e.g. from: pip index versions orca-direct-webhook
 sudo python3.12 -m venv /opt/orca-direct-webhook/venv
 sudo /opt/orca-direct-webhook/venv/bin/pip install "orca-direct-webhook==$v"
 ```
@@ -161,6 +167,9 @@ webhooks.example.com {
 		# remote_ip 203.0.113.10   # optional: your forwarding proxy or GitHub's hook ranges
 	}
 	handle @hook {
+		request_body {
+			max_size 10MB
+		}
 		reverse_proxy 127.0.0.1:8787
 	}
 	handle {
@@ -168,6 +177,10 @@ webhooks.example.com {
 	}
 }
 ```
+
+The `request_body` limit (10 MB) stops oversized requests at the proxy, just under the default
+`MAX_BODY_BYTES` (10 MiB). If your senders only post small payloads, lower `MAX_BODY_BYTES` (and
+`max_size`) to match.
 
 GitHub publishes its webhook source ranges under `hooks` at `https://api.github.com/meta`; they change,
 so update the list if you restrict by address.

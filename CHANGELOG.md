@@ -7,6 +7,15 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: the package, README and repository descriptions now mention custom sources.
+  `SECURITY.md` no longer names a version and covers custom-source signatures, payload files
+  and delivery dedupe. `USAGE.md` no longer names a version in the install example, explains
+  that a captured custom-source request can be replayed, recommends `PAYLOAD_DIR_MAX_BYTES`
+  and adds a request body limit to the Caddy example.
+- The `main` ruleset also requires the `test (3.15)` check.
+
 ## [1.2.0] - 2026-12-18
 
 ### Added

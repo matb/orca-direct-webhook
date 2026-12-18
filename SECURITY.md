@@ -7,8 +7,8 @@ Fixes are released as a new version; there are no backports.
 
 | Version | Supported |
 | --- | --- |
-| 1.0.x (latest) | yes |
-| < 1.0 | no |
+| latest 1.x release | yes |
+| older releases | no |
 
 ## Reporting a vulnerability
 
@@ -30,8 +30,9 @@ is released, the advisory is published and you are credited, unless you prefer n
 
 ## Scope
 
-In scope: this package's code, i.e. signature checking, request routing and limits, event filtering,
-debouncing, how messages are built, and how the Orca CLI is called.
+In scope: this package's code, i.e. signature checking (for GitHub and custom sources), request
+routing and limits, event filtering, debouncing, delivery dedupe, how messages are built, how
+payload files are stored and cleaned up, and how the Orca CLI is called.
 
 Out of scope: Orca itself and its CLI, GitHub, your reverse proxy, and problems that need someone
-who already has the webhook secret or can run commands as the service user.
+who already has a webhook or custom-source secret or can run commands as the service user.
