@@ -7,6 +7,17 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+### Added
+
+- Custom sources: services other than GitHub can wake bots and projects at
+  `/hook/<source>/<kind>/<name>`, signed with their own secret (`CUSTOM_SOURCES` and
+  `CUSTOM_<NAME>_*`). Each delivery is one message; large payloads are saved to a file only the
+  service user can read (`PAYLOAD_INLINE_MAX_BYTES`, `PAYLOAD_DIR`), and retries with the same
+  delivery id are sent once (`DEDUPE_SECONDS`). Saved payload files are deleted after
+  `PAYLOAD_RETENTION_SECONDS` (default 7 days), and optionally the oldest once the folder exceeds
+  `PAYLOAD_DIR_MAX_BYTES`.
+- `GH_WEBHOOK_SECRET` is optional when custom sources are configured.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

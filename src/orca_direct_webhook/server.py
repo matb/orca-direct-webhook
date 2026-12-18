@@ -10,12 +10,21 @@ from urllib.parse import unquote, urlsplit
 from . import signature
 from .coalesce import Coalescer, DeliveryDedup
 from .config import Config
+from .custom import (
+    DEFAULT_EVENT,
+    DeliveryWindow,
+    PayloadCleaner,
+    build_custom_wake,
+    header_value,
+    save_payload,
+)
 from .events import EventRecord, extract, passes_filter
 from .logging_setup import log
 
 logger = logging.getLogger("orca_direct_webhook.server")
 
 ROUTE_PREFIX = "/gh-webhook/"
+CUSTOM_PREFIX = "/hook/"
 
 
 @dataclass(frozen=True)
@@ -38,11 +47,11 @@ TARGET_KINDS: dict[str, TargetKind] = {
 }
 
 
-def parse_target(path: str) -> tuple[str, str] | None:
-    """Return (kind, decoded name) for /gh-webhook/<kind>/<name>, else None."""
-    if not path.startswith(ROUTE_PREFIX):
+def parse_target(path: str, prefix: str = ROUTE_PREFIX) -> tuple[str, str] | None:
+    """Return (kind, decoded name) for <prefix><kind>/<name>, else None."""
+    if not path.startswith(prefix):
         return None
-    kind, sep, raw_name = path[len(ROUTE_PREFIX) :].partition("/")
+    kind, sep, raw_name = path[len(prefix) :].partition("/")
     if not sep or not raw_name or "/" in raw_name:
         return None
     try:
@@ -52,14 +61,38 @@ def parse_target(path: str) -> tuple[str, str] | None:
     return kind, name
 
 
+def parse_custom_target(path: str) -> tuple[str, str, str] | None:
+    """Return (source, kind, decoded name) for /hook/<source>/<kind>/<name>, else None."""
+    if not path.startswith(CUSTOM_PREFIX):
+        return None
+    source, sep, rest = path[len(CUSTOM_PREFIX) :].partition("/")
+    if not sep or not source:
+        return None
+    parsed = parse_target("/" + rest, "/")
+    if parsed is None:
+        return None
+    return source, *parsed
+
+
 class WebhookServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, config: Config, coalescer: Coalescer, dedup: DeliveryDedup | None = None):
+    def __init__(
+        self,
+        config: Config,
+        coalescer: Coalescer,
+        dedup: DeliveryDedup | None = None,
+        window: DeliveryWindow | None = None,
+        cleaner: PayloadCleaner | None = None,
+    ):
         self.config = config
         self.coalescer = coalescer
         self.dedup = dedup or DeliveryDedup()
+        self.window = window or DeliveryWindow(config.dedupe_seconds)
+        self.cleaner = cleaner or PayloadCleaner(
+            config.payload_dir, config.payload_retention_seconds, config.payload_dir_max_bytes
+        )
         super().__init__((config.listen_host, config.listen_port), WebhookHandler)
 
 
@@ -104,34 +137,45 @@ class WebhookHandler(BaseHTTPRequestHandler):
 
     do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD  # noqa: N815
 
+    def _read_body(self, target: dict[str, object]) -> bytes | None:
+        """Read the body, or reply with an error and return None. Checks the size first."""
+        length_header = self.headers.get("Content-Length")
+        if length_header is None:
+            self._reply(411, "length required", **target)
+            return None
+        try:
+            length = int(length_header)
+        except ValueError:
+            self._reply(400, "bad content-length", **target)
+            return None
+        if length < 0:
+            self._reply(400, "bad content-length", **target)
+            return None
+        if length > self.server.config.max_body_bytes:
+            self._reply(413, "payload too large", size=length, **target)
+            return None
+        body = self.rfile.read(length)
+        if len(body) != length:
+            self._reply(400, "incomplete body", **target)
+            return None
+        return body
+
     def do_POST(self) -> None:  # noqa: N802
         cfg = self.server.config
-        parsed = parse_target(urlsplit(self.path).path)
+        path = urlsplit(self.path).path
+        if path.startswith(CUSTOM_PREFIX):
+            self._custom_post(path)
+            return
+        parsed = parse_target(path)
         kind = TARGET_KINDS.get(parsed[0]) if parsed else None
-        if parsed is None or kind is None or not kind.allowed(cfg, parsed[1]):
+        if not cfg.secret or parsed is None or kind is None or not kind.allowed(cfg, parsed[1]):
             self._reply(404, "not found")
             return
         kind_name, name = parsed
         target = {"kind": kind_name, "target": name}
 
-        length_header = self.headers.get("Content-Length")
-        if length_header is None:
-            self._reply(411, "length required", **target)
-            return
-        try:
-            length = int(length_header)
-        except ValueError:
-            self._reply(400, "bad content-length", **target)
-            return
-        if length < 0:
-            self._reply(400, "bad content-length", **target)
-            return
-        if length > cfg.max_body_bytes:
-            self._reply(413, "payload too large", size=length, **target)
-            return
-        body = self.rfile.read(length)
-        if len(body) != length:
-            self._reply(400, "incomplete body", **target)
+        body = self._read_body(target)
+        if body is None:
             return
 
         if not signature.verify(cfg.secret, body, self.headers.get("X-Hub-Signature-256")):
@@ -174,3 +218,58 @@ class WebhookHandler(BaseHTTPRequestHandler):
             return
         kind.deliver(self.server, name, record)
         self._reply(202, "accepted", repo=record.repo, number=record.number, **fields)
+
+    def _custom_post(self, path: str) -> None:
+        cfg = self.server.config
+        parsed = parse_custom_target(path)
+        source = cfg.custom_sources.get(parsed[0]) if parsed else None
+        kind = TARGET_KINDS.get(parsed[1]) if parsed else None
+        if parsed is None or source is None or kind is None or not kind.allowed(cfg, parsed[2]):
+            self._reply(404, "not found")
+            return
+        _, kind_name, name = parsed
+        target = {"source": source.name, "kind": kind_name, "target": name}
+
+        body = self._read_body(target)
+        if body is None:
+            return
+        if not signature.verify(source.secret, body, self.headers.get(source.signature_header)):
+            self._reply(401, "bad signature", **target)
+            return
+
+        event = DEFAULT_EVENT
+        if source.event_header:
+            event = header_value(self.headers.get(source.event_header)) or DEFAULT_EVENT
+        delivery = ""
+        if source.delivery_header:
+            delivery = (self.headers.get(source.delivery_header) or "").strip()
+        shown_delivery = header_value(delivery)
+        fields = {**target, "event": event, "delivery": shown_delivery, "size": len(body)}
+        if delivery and self.server.window.seen(source.name, delivery):
+            self._reply(200, "duplicate", **fields)
+            return
+
+        text: str | None = None
+        if len(body) <= cfg.payload_inline_max_bytes:
+            try:
+                text = body.decode("utf-8")
+            except UnicodeDecodeError:
+                text = None
+        saved = None
+        if text is None:
+            content_type = (self.headers.get("Content-Type") or "").lower()
+            try:
+                saved = save_payload(cfg.payload_dir, source.name, body, "json" in content_type)
+            except OSError as exc:
+                if delivery:
+                    self.server.window.forget(source.name, delivery)
+                log(logger, logging.ERROR, "could not save payload", error=str(exc), **fields)
+                self._reply(500, "could not store payload", **fields)
+                return
+        if saved is not None and self.server.cleaner.max_bytes > 0:
+            self.server.cleaner.run(protect=str(saved))  # keep the folder under its size cap now
+        wake = build_custom_wake(
+            kind_name, name, source.name, event, shown_delivery, body, text=text, path=saved
+        )
+        self.server.coalescer.enqueue(wake)
+        self._reply(202, "accepted", saved=saved is not None, **fields)

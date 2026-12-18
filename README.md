@@ -62,6 +62,11 @@ kinds of target:
   `--to orca_session_id:<id>`. It never starts an agent: if none is open, the message is dropped
   and logged as `no running agents in project`.
 
+Other services can wake the same bots and projects too: a custom source such as a transcription
+service posts to `/hook/<source>/<kind>/<name>`, signed with its own secret, and each delivery
+becomes one message with its payload. See
+[USAGE.md](https://github.com/matb/orca-direct-webhook/blob/main/USAGE.md#custom-sources).
+
 Any other path gets 404.
 
 GitHub sends events in bursts (a review brings its comments, a merge brings closed events and check

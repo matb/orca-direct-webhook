@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     coalescer.start()
+    server.cleaner.start()
 
     def _shutdown(signum: int, _frame: object) -> None:
         log(logger, logging.INFO, "shutting down", signal=signal.Signals(signum).name)
@@ -77,11 +78,15 @@ def main(argv: list[str] | None = None) -> int:
         orca_cli=config.orca_cli,
         orca_from=config.orca_from,
         events=sorted(config.events),
+        github=bool(config.secret),
+        custom_sources=sorted(config.custom_sources),
+        payload_retention_seconds=config.payload_retention_seconds,
     )
     try:
         server.serve_forever()
     finally:
         server.server_close()
+        server.cleaner.stop()
         coalescer.stop()
     return 0
 
