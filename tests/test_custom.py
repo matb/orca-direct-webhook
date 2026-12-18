@@ -413,7 +413,7 @@ def test_cleanup_deletes_only_old_payload_files(tmp_path):
         for name in (
             "notes.txt",
             "transcriber-20260101T000000Z-0123456789abcdef.json.bak",
-            "Transcriber-20260101T000000Z-0123456789abcdef.json",
+            "Transcriber-20260101T000000Z-5555555555555555.json",  # upper case
             "transcriber-20260101T000000Z-0123456789abcdef.txt",
         )
     ]
