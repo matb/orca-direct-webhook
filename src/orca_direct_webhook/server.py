@@ -10,7 +10,14 @@ from urllib.parse import unquote, urlsplit
 from . import signature
 from .coalesce import Coalescer, DeliveryDedup
 from .config import Config
-from .custom import DEFAULT_EVENT, DeliveryWindow, build_custom_wake, header_value, save_payload
+from .custom import (
+    DEFAULT_EVENT,
+    DeliveryWindow,
+    PayloadCleaner,
+    build_custom_wake,
+    header_value,
+    save_payload,
+)
 from .events import EventRecord, extract, passes_filter
 from .logging_setup import log
 
@@ -77,11 +84,15 @@ class WebhookServer(ThreadingHTTPServer):
         coalescer: Coalescer,
         dedup: DeliveryDedup | None = None,
         window: DeliveryWindow | None = None,
+        cleaner: PayloadCleaner | None = None,
     ):
         self.config = config
         self.coalescer = coalescer
         self.dedup = dedup or DeliveryDedup()
         self.window = window or DeliveryWindow(config.dedupe_seconds)
+        self.cleaner = cleaner or PayloadCleaner(
+            config.payload_dir, config.payload_retention_seconds, config.payload_dir_max_bytes
+        )
         super().__init__((config.listen_host, config.listen_port), WebhookHandler)
 
 
@@ -255,6 +266,8 @@ class WebhookHandler(BaseHTTPRequestHandler):
                 log(logger, logging.ERROR, "could not save payload", error=str(exc), **fields)
                 self._reply(500, "could not store payload", **fields)
                 return
+        if saved is not None and self.server.cleaner.max_bytes > 0:
+            self.server.cleaner.run(protect=str(saved))  # keep the folder under its size cap now
         wake = build_custom_wake(
             kind_name, name, source.name, event, shown_delivery, body, text=text, path=saved
         )

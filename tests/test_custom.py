@@ -383,3 +383,165 @@ def test_default_payload_dir_is_per_user():
     assert default_payload_dir({"LOCALAPPDATA": r"C:\Users\u\AppData\Local"}, "nt").endswith(
         os.path.join("orca-direct-webhook", "payloads")
     )
+
+
+def make_payload_file(directory, name, age, now, size=10):
+    path = directory / name
+    path.write_bytes(b"x" * size)
+    os.utime(path, (now - age, now - age))
+    return path
+
+
+DAY = 24 * 3600
+
+
+def test_cleanup_deletes_only_old_payload_files(tmp_path):
+    from orca_direct_webhook.custom import PayloadCleaner
+
+    now = 2_000_000_000.0
+    old = make_payload_file(
+        tmp_path, "transcriber-20260101T000000Z-0123456789abcdef.json", 8 * DAY, now
+    )
+    old_body = make_payload_file(
+        tmp_path, "meeting-notes-20260101T000000Z-fedcba9876543210.body", 8 * DAY, now
+    )
+    fresh = make_payload_file(
+        tmp_path, "transcriber-20260108T000000Z-1111111111111111.json", DAY, now
+    )
+    foreign = [
+        make_payload_file(tmp_path, name, 30 * DAY, now)
+        for name in (
+            "notes.txt",
+            "transcriber-20260101T000000Z-0123456789abcdef.json.bak",
+            "Transcriber-20260101T000000Z-0123456789abcdef.json",
+            "transcriber-20260101T000000Z-0123456789abcdef.txt",
+        )
+    ]
+    sub = tmp_path / "transcriber-20260101T000000Z-2222222222222222.json"
+    sub.mkdir()  # a folder with a matching name
+    inner = make_payload_file(
+        sub, "transcriber-20260101T000000Z-3333333333333333.json", 30 * DAY, now
+    )
+    os.utime(sub, (now - 30 * DAY, now - 30 * DAY))
+
+    cleaner = PayloadCleaner(str(tmp_path), 7 * DAY, clock=lambda: now)
+    assert cleaner.run() == 2
+    assert not old.exists() and not old_body.exists()
+    assert fresh.exists()
+    assert all(path.exists() for path in foreign)
+    assert sub.is_dir() and inner.exists()
+
+
+def test_cleanup_never_follows_or_removes_symlinks(tmp_path):
+    from orca_direct_webhook.custom import PayloadCleaner
+
+    now = 2_000_000_000.0
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = make_payload_file(
+        outside, "transcriber-20260101T000000Z-0123456789abcdef.json", 30 * DAY, now
+    )
+    payloads = tmp_path / "payloads"
+    payloads.mkdir()
+    link = payloads / "transcriber-20260101T000000Z-4444444444444444.json"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("cannot create symlinks here")
+    if os.utime in os.supports_follow_symlinks:  # make the link itself old, too
+        os.utime(link, (now - 30 * DAY, now - 30 * DAY), follow_symlinks=False)
+    cleaner = PayloadCleaner(str(payloads), 7 * DAY, clock=lambda: now)
+    assert cleaner.run() == 0
+    assert link.is_symlink() and target.exists()
+
+
+def test_retention_zero_disables_cleanup(tmp_path):
+    from orca_direct_webhook.custom import PayloadCleaner
+
+    now = 2_000_000_000.0
+    old = make_payload_file(
+        tmp_path, "transcriber-20260101T000000Z-0123456789abcdef.json", 365 * DAY, now
+    )
+    cleaner = PayloadCleaner(str(tmp_path), 0, clock=lambda: now)
+    assert not cleaner.enabled
+    assert cleaner.run() == 0
+    cleaner.start()  # does nothing, starts no thread
+    assert old.exists()
+
+
+def test_cleanup_size_cap_deletes_oldest_first(tmp_path):
+    from orca_direct_webhook.custom import PayloadCleaner
+
+    now = 2_000_000_000.0
+    names = [f"transcriber-20260101T000000Z-{i:016x}.json" for i in range(4)]
+    files = [
+        make_payload_file(tmp_path, n, (4 - i) * 60, now, size=100) for i, n in enumerate(names)
+    ]
+    cleaner = PayloadCleaner(str(tmp_path), 0, max_bytes=250, clock=lambda: now)
+    assert cleaner.run() == 2
+    assert [f.exists() for f in files] == [False, False, True, True]
+    # A protected file (the one just saved) survives even when it is the oldest.
+    more = make_payload_file(tmp_path, f"transcriber-20260101T000000Z-{9:016x}.json", 999, now, 300)
+    assert cleaner.run(protect=str(more)) == 2
+    assert more.exists()
+
+
+def test_cleanup_of_a_missing_folder_is_fine(tmp_path):
+    from orca_direct_webhook.custom import PayloadCleaner
+
+    assert PayloadCleaner(str(tmp_path / "none"), 7 * DAY).run() == 0
+
+
+def test_saved_files_match_the_cleanup_pattern(tmp_path):
+    from orca_direct_webhook.custom import PAYLOAD_FILE_NAME
+
+    for json_body in (True, False):
+        path = save_payload(str(tmp_path), "meeting-notes", b"x", json_body)
+        assert PAYLOAD_FILE_NAME.fullmatch(path.name)
+
+
+def test_cleanup_runs_in_the_background(tmp_path):
+    from orca_direct_webhook.custom import PayloadCleaner
+
+    now = [2_000_000_000.0]
+    path = make_payload_file(
+        tmp_path, "transcriber-20260101T000000Z-0123456789abcdef.json", 0, now[0]
+    )
+    cleaner = PayloadCleaner(str(tmp_path), 7 * DAY, interval=0.05, clock=lambda: now[0])
+    cleaner.start()
+    try:
+        assert path.exists()
+        now[0] += 8 * DAY
+        for _ in range(100):
+            if not path.exists():
+                break
+            threading.Event().wait(0.05)
+        assert not path.exists()
+    finally:
+        cleaner.stop()
+
+
+def test_server_applies_the_size_cap_on_save(tmp_path):
+    srv = start(source_env(tmp_path, PAYLOAD_DIR_MAX_BYTES="2500"))
+    try:
+        for i in range(3):
+            assert post(srv, b"x" * 2000, delivery=f"cap-{i}")[0] == 202
+        (kept,) = list((tmp_path / "payloads").iterdir())
+        # The file named in the last message is the one kept.
+        assert f"saved to {kept.resolve()}" in srv.coalescer.queued[-1].body
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_retention_config(tmp_path):
+    cfg = Config.from_env(source_env(tmp_path))
+    assert cfg.payload_retention_seconds == 7 * DAY
+    assert cfg.payload_dir_max_bytes == 0
+    cfg = Config.from_env(
+        source_env(tmp_path, PAYLOAD_RETENTION_SECONDS="0", PAYLOAD_DIR_MAX_BYTES="1000")
+    )
+    assert (cfg.payload_retention_seconds, cfg.payload_dir_max_bytes) == (0, 1000)
+    for bad in ({"PAYLOAD_RETENTION_SECONDS": "-1"}, {"PAYLOAD_DIR_MAX_BYTES": "-1"}):
+        with pytest.raises(ConfigError):
+            Config.from_env(source_env(tmp_path, **bad))

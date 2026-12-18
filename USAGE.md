@@ -21,6 +21,8 @@ See the [README](README.md) for what the service does and a quick start.
 | `CUSTOM_SOURCES` | empty | Comma-separated names of [custom sources](#custom-sources). |
 | `PAYLOAD_INLINE_MAX_BYTES` | 32 KiB | Custom-source payloads up to this size go into the message; larger ones are saved to a file. |
 | `PAYLOAD_DIR` | see [custom sources](#custom-sources) | Where larger custom-source payloads are saved. |
+| `PAYLOAD_RETENTION_SECONDS` | `604800` (7 days) | Saved payload files older than this are deleted. `0` keeps them. |
+| `PAYLOAD_DIR_MAX_BYTES` | `0` (no cap) | If set, the oldest saved payload files are deleted while together they are larger than this. |
 | `DEDUPE_SECONDS` | `600` | How long a custom source's delivery id is remembered, so its retries are sent once. |
 | `LOG_LEVEL` | `INFO` | Log level. |
 
@@ -63,8 +65,15 @@ payload in a block marked as untrusted. A payload over `PAYLOAD_INLINE_MAX_BYTES
 not UTF-8 text, is saved instead to a new file in `PAYLOAD_DIR`, readable only by the service user
 (mode 0600), and the message gives its path. `PAYLOAD_DIR` defaults to
 `~/.local/state/orca-direct-webhook/payloads` (`%LOCALAPPDATA%\orca-direct-webhook\payloads` on
-Windows) and is created with mode 0700. The service does not delete these files. With a delivery
-header, the same delivery id is sent only once within `DEDUPE_SECONDS`.
+Windows) and is created with mode 0700. With a delivery header, the same delivery id is sent only
+once within `DEDUPE_SECONDS`.
+
+Saved files are deleted after `PAYLOAD_RETENTION_SECONDS` (7 days; `0` keeps them), checked at
+startup and then every hour. With `PAYLOAD_DIR_MAX_BYTES`, the oldest are also deleted whenever
+the folder's saved files together get larger than that, but never the one just saved. The cleanup
+only deletes regular files directly in `PAYLOAD_DIR` named the way the service names them
+(`transcriber-20261218T093000Z-<16 hex digits>.json` or `.body`). It does not follow symlinks,
+look into subfolders or touch any other file, so the folder can be shared with other files.
 
 On the sending side, sign the exact bytes you post. In Python:
 

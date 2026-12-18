@@ -11,6 +11,7 @@ from .events import DEFAULT_EVENTS, parse_event_filter
 DEFAULT_MAX_BODY_BYTES = 10 * 1024 * 1024
 DEFAULT_PAYLOAD_INLINE_MAX_BYTES = 32 * 1024
 DEFAULT_DEDUPE_SECONDS = 600.0
+DEFAULT_PAYLOAD_RETENTION_SECONDS = 7 * 24 * 3600.0
 
 
 class ConfigError(ValueError):
@@ -43,6 +44,8 @@ class Config:
     payload_inline_max_bytes: int = DEFAULT_PAYLOAD_INLINE_MAX_BYTES
     payload_dir: str = field(default_factory=lambda: default_payload_dir(os.environ))
     dedupe_seconds: float = DEFAULT_DEDUPE_SECONDS
+    payload_retention_seconds: float = DEFAULT_PAYLOAD_RETENTION_SECONDS
+    payload_dir_max_bytes: int = 0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Config:
@@ -69,6 +72,15 @@ class Config:
             env, "PAYLOAD_INLINE_MAX_BYTES", DEFAULT_PAYLOAD_INLINE_MAX_BYTES
         )
         dedupe = _seconds(env, "DEDUPE_SECONDS", str(DEFAULT_DEDUPE_SECONDS))
+        retention = _seconds(
+            env, "PAYLOAD_RETENTION_SECONDS", str(DEFAULT_PAYLOAD_RETENTION_SECONDS)
+        )
+        try:
+            dir_max = int(env.get("PAYLOAD_DIR_MAX_BYTES", "").strip() or 0)
+        except ValueError as exc:
+            raise ConfigError("PAYLOAD_DIR_MAX_BYTES must be an integer") from exc
+        if dir_max < 0:
+            raise ConfigError("PAYLOAD_DIR_MAX_BYTES must be >= 0")
         events_raw = env.get("EVENTS", "").strip() or DEFAULT_EVENTS
         try:
             events = parse_event_filter(events_raw)
@@ -91,6 +103,8 @@ class Config:
             payload_inline_max_bytes=inline_max,
             payload_dir=env.get("PAYLOAD_DIR", "").strip() or default_payload_dir(env),
             dedupe_seconds=dedupe,
+            payload_retention_seconds=retention,
+            payload_dir_max_bytes=dir_max,
         )
 
 
