@@ -5,8 +5,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/orca-direct-webhook)](https://pypi.org/project/orca-direct-webhook/)
 [![License: MIT](https://img.shields.io/pypi/l/orca-direct-webhook)](https://github.com/matb/orca-direct-webhook/blob/main/LICENSE)
 
-A small service that receives GitHub webhooks and wakes Orca bots or agents on the same machine,
-without Orca Cloud. It has no dependencies outside the Python standard library.
+Receives signed webhooks from GitHub and custom sources and wakes local Orca bots and agents,
+without Orca Cloud. A small service with no dependencies outside the Python standard library.
 
 *An independent project: not affiliated with, endorsed by or part of Orca. Its only contact with
 Orca is calling the local `orca` CLI.*
