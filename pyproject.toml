@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -37,7 +37,7 @@ Issues = "https://github.com/matb/orca-direct-webhook/issues"
 Changelog = "https://github.com/matb/orca-direct-webhook/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "build>=1.2", "twine>=5"]
+dev = ["pytest>=9.2.0", "ruff>=0.17.7", "build>=1.6.1", "twine>=7.0.0"]
 
 [project.scripts]
 orca-direct-webhook = "orca_direct_webhook.__main__:main"
