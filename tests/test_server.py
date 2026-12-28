@@ -4,7 +4,7 @@ import threading
 from urllib.parse import quote
 
 import pytest
-from conftest import SECRET, pr_payload
+from conftest import SECRET, pr_payload, workflow_run_payload
 
 from orca_direct_webhook.config import Config
 from orca_direct_webhook.server import WebhookServer
@@ -22,17 +22,17 @@ class RecordingCoalescer:
 
 
 @pytest.fixture
-def server():
-    cfg = Config.from_env(
-        {
-            "GH_WEBHOOK_SECRET": SECRET,
-            "ALLOWED_BOTS": f"{BOT},Second: Bot",
-            "ALLOWED_PROJECTS": "web-app",
-            "LISTEN_PORT": "0",
-            "IGNORE_SENDERS": "dependabot[bot]",
-            "MAX_BODY_BYTES": "100000",
-        }
-    )
+def server(request):
+    env = {
+        "GH_WEBHOOK_SECRET": SECRET,
+        "ALLOWED_BOTS": f"{BOT},Second: Bot",
+        "ALLOWED_PROJECTS": "web-app",
+        "LISTEN_PORT": "0",
+        "IGNORE_SENDERS": "dependabot[bot]",
+        "MAX_BODY_BYTES": "100000",
+    }
+    env.update(getattr(request, "param", {}))
+    cfg = Config.from_env(env)
     coalescer = RecordingCoalescer()
     srv = WebhookServer(cfg, coalescer)
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -135,8 +135,38 @@ def test_bad_or_missing_signature_401(server):
 
 
 def test_body_too_large_413(server):
-    status, _ = post(server, None, raw=b"x" * 100001)
-    assert status == 413
+    # Announce a body just over the limit but send only the headers: the server answers 413
+    # without reading the body, and a client still sending it could get a connection reset.
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+    conn.putrequest("POST", "/gh-webhook/bot/" + quote(BOT))
+    conn.putheader("Content-Type", "application/json")
+    conn.putheader("X-GitHub-Event", "pull_request")
+    conn.putheader("X-GitHub-Delivery", "d-big")
+    conn.putheader("X-Hub-Signature-256", "sha256=" + "0" * 64)
+    conn.putheader("Content-Length", "100001")
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert (resp.status, resp.read().decode()) == (413, "payload too large\n")
+    conn.close()
+    assert server.coalescer.added == []
+
+
+def test_quiet_workflow_run_ignored_by_default(server):
+    run = workflow_run_payload("success")
+    run["workflow_run"]["name"] = "Nightly"
+    assert post(server, run, event="workflow_run") == (200, "ignored event\n")
+    assert server.coalescer.added == []
+
+
+@pytest.mark.parametrize("server", [{"NOTIFY_WORKFLOWS": "nightly"}], indirect=True)
+def test_notify_workflows_delivers_listed_run(server):
+    run = workflow_run_payload("success")
+    run["workflow_run"]["name"] = "Nightly"
+    assert post(server, run, event="workflow_run", delivery="n-1")[0] == 202
+    other = workflow_run_payload("success")
+    assert post(server, other, event="workflow_run", delivery="n-2") == (200, "ignored event\n")
+    ((kind, target, record),) = server.coalescer.added
+    assert (kind, target, record.event) == ("bot", BOT, "workflow_run")
 
 
 def test_ping_no_wake(server):
