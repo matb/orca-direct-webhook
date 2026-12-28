@@ -189,7 +189,9 @@ class WebhookHandler(BaseHTTPRequestHandler):
         if event == "ping":
             self._reply(200, "pong", **fields)
             return
-        if delivery and self.server.dedup.seen(delivery):
+        # GitHub sends one delivery GUID to every hook that gets the event (e.g. an org hook and a
+        # repo hook), so the key includes the decoded target: only a redelivery is a duplicate.
+        if delivery and self.server.dedup.seen((kind_name, name, delivery)):
             self._reply(200, "duplicate", **fields)
             return
         try:

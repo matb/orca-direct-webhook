@@ -137,6 +137,13 @@ def test_dedup_lru():
     assert not d.seen("a")
 
 
+def test_dedup_tuple_keys():
+    d = DeliveryDedup()
+    assert not d.seen(("bot", "A", "g-1"))
+    assert not d.seen(("bot", "B", "g-1"))
+    assert d.seen(("bot", "A", "g-1"))
+
+
 def test_bot_and_project_with_same_name_do_not_merge():
     clock = FakeClock()
     wakes = []

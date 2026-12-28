@@ -180,6 +180,27 @@ def test_duplicate_delivery(server):
     assert len(server.coalescer.added) == 1
 
 
+def test_same_delivery_to_different_targets_is_accepted_for_each(server):
+    # An org hook and a repo hook get the same X-GitHub-Delivery GUID for one event.
+    assert post(server, pr_payload(), delivery="shared")[0] == 202
+    assert post(server, pr_payload(), bot="Second: Bot", delivery="shared")[0] == 202
+    project = "/gh-webhook/project/web-app"
+    assert post(server, pr_payload(), delivery="shared", path=project)[0] == 202
+    assert [(kind, target) for kind, target, _ in server.coalescer.added] == [
+        ("bot", BOT),
+        ("bot", "Second: Bot"),
+        ("project", "web-app"),
+    ]
+    # A redelivery to one of them is still a duplicate, however its name is encoded.
+    assert post(server, pr_payload(), bot="Second: Bot", delivery="shared") == (200, "duplicate\n")
+    other_spelling = "/gh-webhook/bot/Second%3A%20Bot"
+    assert post(server, pr_payload(), delivery="shared", path=other_spelling) == (
+        200,
+        "duplicate\n",
+    )
+    assert len(server.coalescer.added) == 3
+
+
 def test_filtered_event_and_ignored_sender(server):
     assert post(server, pr_payload("synchronize"), delivery="a") == (200, "ignored event\n")
     assert post(server, {"ref": "x"}, event="push", delivery="b")[0] == 200
