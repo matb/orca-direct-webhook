@@ -207,7 +207,7 @@ class WebhookHandler(BaseHTTPRequestHandler):
         if isinstance(login, str) and login.lower() in cfg.ignore_senders:
             self._reply(200, "ignored sender", sender=login, **fields)
             return
-        if not passes_filter(event, payload, cfg.events):
+        if not passes_filter(event, payload, cfg.events, cfg.notify_workflows):
             self._reply(200, "ignored event", **fields)
             return
         try:

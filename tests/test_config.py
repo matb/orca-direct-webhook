@@ -21,7 +21,13 @@ def test_defaults():
     assert cfg.coalesce_seconds == 60
     assert cfg.max_body_bytes == 10 * 1024 * 1024
     assert "pull_request" in cfg.events
+    assert cfg.notify_workflows == frozenset()
     assert "hunter2" not in repr(cfg)
+
+
+def test_notify_workflows_trimmed_and_lower_case():
+    env = {"GH_WEBHOOK_SECRET": "x", "NOTIFY_WORKFLOWS": " Nightly , Release Build,, "}
+    assert Config.from_env(env).notify_workflows == {"nightly", "release build"}
 
 
 def test_parses_values():

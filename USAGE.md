@@ -18,6 +18,7 @@ See the [README](README.md) for what the service does and a quick start.
 | `MAX_BODY_BYTES` | 10 MiB | Larger requests get 413, before the body is read. Applies to GitHub and custom sources. |
 | `IGNORE_SENDERS` | empty | GitHub logins whose events are dropped, e.g. `dependabot[bot]`. |
 | `EVENTS` | see below | Event filter as `event` or `event:action`, comma-separated. |
+| `NOTIFY_WORKFLOWS` | empty | Workflow names, comma-separated and case-insensitive, whose completed `workflow_run` always sends a message, see below. |
 | `CUSTOM_SOURCES` | empty | Comma-separated names of [custom sources](#custom-sources). |
 | `PAYLOAD_INLINE_MAX_BYTES` | 32 KiB | Custom-source payloads up to this size go into the message; larger ones are saved to a file. |
 | `PAYLOAD_DIR` | see [custom sources](#custom-sources) | Where larger custom-source payloads are saved. |
@@ -33,6 +34,16 @@ By default these send a message:
 - `pull_request_review_comment` and `issue_comment`: created
 - `issues`: opened, labeled, closed
 - `check_suite` and `workflow_run`: completed, but only when they did not succeed or belong to a PR
+
+To hear about every completed run of a workflow, even a successful one not tied to a PR, list its
+name (as in its `name:` line) in `NOTIFY_WORKFLOWS`. For a nightly workflow on `main`:
+
+```sh
+NOTIFY_WORKFLOWS=Nightly
+```
+
+Its completed runs then send a message whatever the conclusion, including success. `workflow_run`
+must still be in `EVENTS` (it is by default), and `check_suite` is not affected.
 
 Pushes to a PR (`synchronize`) are left out because they are too frequent. Everything else gets a
 200 and is ignored. `ping` gets 200 and wakes no one.

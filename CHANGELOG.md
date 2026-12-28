@@ -14,6 +14,10 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 - Custom sources: `CUSTOM_<NAME>_SIGNATURE_PREFIX` sets the text expected before the hex
   signature (default `sha256=`, unchanged). An empty value accepts a plain hex HMAC-SHA256, as
   Grafana Alerting sends it; `USAGE.md` has a Grafana contact-point example.
+- `NOTIFY_WORKFLOWS`: comma-separated workflow names (case-insensitive) whose completed
+  `workflow_run` always sends a message, whatever its conclusion and whether or not it belongs to
+  a PR, e.g. a nightly workflow on `main`. Empty by default, so nothing changes; `check_suite` is
+  not affected.
 
 ### Changed
 
@@ -23,6 +27,11 @@ variables and the webhook URL paths only change incompatibly in a new major vers
   that a captured custom-source request can be replayed, recommends `PAYLOAD_DIR_MAX_BYTES`
   and adds a request body limit to the Caddy example.
 - The `main` ruleset also requires the `test (3.15)` check.
+
+### Fixed
+
+- The test for a too-large request body no longer fails at random with a connection reset (seen
+  on macOS): it sends only the headers, so the server's early 413 cannot cut off the upload.
 
 ## [1.2.0] - 2026-12-18
 

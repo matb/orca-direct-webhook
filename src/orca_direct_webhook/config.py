@@ -36,6 +36,7 @@ class Config:
     debounce_seconds: float = 10.0
     coalesce_seconds: float = 60.0
     ignore_senders: frozenset[str] = frozenset()
+    notify_workflows: frozenset[str] = frozenset()  # lower case
     events: Mapping[str, frozenset[str] | None] = field(
         default_factory=lambda: parse_event_filter(DEFAULT_EVENTS)
     )
@@ -97,6 +98,7 @@ class Config:
             debounce_seconds=debounce,
             coalesce_seconds=coalesce,
             ignore_senders=frozenset(s.lower() for s in _csv(env.get("IGNORE_SENDERS"))),
+            notify_workflows=frozenset(w.lower() for w in _csv(env.get("NOTIFY_WORKFLOWS"))),
             events=events,
             max_body_bytes=max_body,
             custom_sources=sources,

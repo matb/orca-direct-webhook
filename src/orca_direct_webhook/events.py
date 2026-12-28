@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -90,8 +91,16 @@ def _first_pr_number(prs: Any) -> int | None:
 
 
 def passes_filter(
-    event: str, payload: dict[str, Any], events: dict[str, frozenset[str] | None]
+    event: str,
+    payload: dict[str, Any],
+    events: Mapping[str, frozenset[str] | None],
+    notify_workflows: frozenset[str] = frozenset(),
 ) -> bool:
+    """Apply EVENTS, then drop quiet runs not tied to a PR.
+
+    A completed workflow_run whose name (lower case) is in ``notify_workflows`` is kept whatever
+    its conclusion.
+    """
     if event not in events:
         return False
     actions = events[event]
@@ -100,6 +109,12 @@ def passes_filter(
         return False
     if event in ("workflow_run", "check_suite"):
         obj = payload.get(event) or {}
+        if (
+            event == "workflow_run"
+            and action == "completed"
+            and str(obj.get("name") or "").strip().lower() in notify_workflows
+        ):
+            return True
         conclusion = (obj.get("conclusion") or "").lower()
         tied_to_pr = _first_pr_number(obj.get("pull_requests")) is not None
         if conclusion in QUIET_CONCLUSIONS and not tied_to_pr:
