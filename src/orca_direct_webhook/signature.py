@@ -3,13 +3,16 @@ from __future__ import annotations
 import hashlib
 import hmac
 
-
-def sign(secret: bytes, body: bytes) -> str:
-    return "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
+DEFAULT_PREFIX = "sha256="
 
 
-def verify(secret: bytes, body: bytes, header: str | None) -> bool:
+def sign(secret: bytes, body: bytes, prefix: str = DEFAULT_PREFIX) -> str:
+    return prefix + hmac.new(secret, body, hashlib.sha256).hexdigest()
+
+
+def verify(secret: bytes, body: bytes, header: str | None, prefix: str = DEFAULT_PREFIX) -> bool:
+    """Check ``header`` against ``prefix`` + hex HMAC-SHA256 of ``body``; ``prefix`` may be ""."""
     if not header or not secret:
         return False
-    expected = sign(secret, body)
+    expected = sign(secret, body, prefix)
     return hmac.compare_digest(expected.encode("ascii"), header.strip().encode("ascii", "replace"))

@@ -16,12 +16,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .logging_setup import log
+from .signature import DEFAULT_PREFIX
 from .wake import SUBJECT_MAX, Wake, untrusted_block
 
 logger = logging.getLogger("orca_direct_webhook.custom")
 
 SOURCE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 HEADER_NAME = re.compile(r"[A-Za-z0-9-]{1,100}")
+# Printable ASCII without spaces: the signature header's value is compared after stripping.
+SIGNATURE_PREFIX = re.compile(r"[!-~]{0,50}")
 DEFAULT_EVENT = "webhook"
 DELIVERY_KEY_MAX = 200
 # Exactly the names save_payload makes: <source>-<UTC time>-<16 hex>.json|.body
@@ -40,6 +43,7 @@ class CustomSource:
     signature_header: str
     event_header: str | None = None
     delivery_header: str | None = None
+    signature_prefix: str = DEFAULT_PREFIX
 
 
 def env_prefix(name: str) -> str:
@@ -72,12 +76,22 @@ def parse_sources(names: list[str], env: Mapping[str, str]) -> dict[str, CustomS
             raise SourceConfigError(
                 f"{prefix}SIGNATURE_HEADER is required for custom source {name!r}"
             )
+        # Unset means the GitHub-style "sha256="; set but empty means plain hex.
+        signature_prefix = env.get(prefix + "SIGNATURE_PREFIX")
+        if signature_prefix is None:
+            signature_prefix = DEFAULT_PREFIX
+        signature_prefix = signature_prefix.strip()
+        if not SIGNATURE_PREFIX.fullmatch(signature_prefix):
+            raise SourceConfigError(
+                f"{prefix}SIGNATURE_PREFIX: use at most 50 printable ASCII characters, no spaces"
+            )
         sources[name] = CustomSource(
             name=name,
             secret=secret.encode("utf-8"),
             signature_header=signature_header,
             event_header=headers["EVENT_HEADER"],
             delivery_header=headers["DELIVERY_HEADER"],
+            signature_prefix=signature_prefix,
         )
     return sources
 

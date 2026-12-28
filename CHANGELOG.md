@@ -7,6 +7,14 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-28
+
+### Added
+
+- Custom sources: `CUSTOM_<NAME>_SIGNATURE_PREFIX` sets the text expected before the hex
+  signature (default `sha256=`, unchanged). An empty value accepts a plain hex HMAC-SHA256, as
+  Grafana Alerting sends it; `USAGE.md` has a Grafana contact-point example.
+
 ### Changed
 
 - Docs: the package, README and repository descriptions now mention custom sources.
@@ -69,7 +77,8 @@ First release on PyPI.
 - Text written on GitHub is shortened and passed to the agent inside blocks marked as untrusted.
 - `/healthz` endpoint, JSON line logs, and a systemd unit with an example environment file.
 
-[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/matb/orca-direct-webhook/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/matb/orca-direct-webhook/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/matb/orca-direct-webhook/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/matb/orca-direct-webhook/compare/v0.4.0...v1.0.0

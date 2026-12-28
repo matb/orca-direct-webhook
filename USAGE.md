@@ -39,8 +39,9 @@ Pushes to a PR (`synchronize`) are left out because they are too frequent. Every
 
 ## Custom sources
 
-Services other than GitHub can wake a bot or project too, as long as they sign their requests the
-way GitHub does: a header with `sha256=<hex HMAC-SHA256 of the raw body>`. Say a transcription
+Services other than GitHub can wake a bot or project too, as long as they sign their requests with
+an HMAC-SHA256 of the raw body in a header: by default the way GitHub does, `sha256=<hex>` (see
+[other signature formats](#other-signature-formats) for plain hex). Say a transcription
 service should hand finished recordings to `Release Bot`:
 
 ```sh
@@ -49,6 +50,7 @@ CUSTOM_TRANSCRIBER_SECRET=change-me                          # e.g. from openssl
 CUSTOM_TRANSCRIBER_SIGNATURE_HEADER=X-Transcriber-Signature  # required
 CUSTOM_TRANSCRIBER_EVENT_HEADER=X-Transcriber-Event          # optional, goes in the subject
 CUSTOM_TRANSCRIBER_DELIVERY_HEADER=X-Transcriber-Delivery    # optional, used to drop retries
+CUSTOM_TRANSCRIBER_SIGNATURE_PREFIX=sha256=                  # optional, this is the default
 ```
 
 Source names use letters, digits and `-`; in the variable names they are upper case with `_`
@@ -100,6 +102,28 @@ request = urllib.request.Request(
 )
 urllib.request.urlopen(request)
 ```
+
+### Other signature formats
+
+`CUSTOM_<NAME>_SIGNATURE_PREFIX` is the text before the hex digest in the signature header. Left
+unset it is `sha256=`. Set it to another prefix (such as `v1=`) if the sender uses one, or set it
+to an empty value (`CUSTOM_<NAME>_SIGNATURE_PREFIX=`) for senders that put only the hex digest in
+the header. The digest is always the lower-case hex HMAC-SHA256 of the raw body.
+
+Grafana Alerting, for example, sends the plain hex digest in `X-Grafana-Alerting-Signature`:
+
+```sh
+CUSTOM_SOURCES=grafana
+CUSTOM_GRAFANA_SECRET=change-me
+CUSTOM_GRAFANA_SIGNATURE_HEADER=X-Grafana-Alerting-Signature
+CUSTOM_GRAFANA_SIGNATURE_PREFIX=
+```
+
+In Grafana, add a contact point with the Webhook integration, set its URL to
+`https://<host>/hook/grafana/bot/Release%20Bot` and, under the HMAC signature settings, enter the
+same secret and keep the header `X-Grafana-Alerting-Signature`. Leave the timestamp header empty:
+with it Grafana signs the timestamp together with the body, which this service does not check.
+Grafana sends no event or delivery header, so its messages have the subject `grafana: webhook`.
 
 ## Running as a service
 

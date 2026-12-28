@@ -233,7 +233,8 @@ class WebhookHandler(BaseHTTPRequestHandler):
         body = self._read_body(target)
         if body is None:
             return
-        if not signature.verify(source.secret, body, self.headers.get(source.signature_header)):
+        received = self.headers.get(source.signature_header)
+        if not signature.verify(source.secret, body, received, source.signature_prefix):
             self._reply(401, "bad signature", **target)
             return
 
