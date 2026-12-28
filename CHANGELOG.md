@@ -7,6 +7,16 @@ variables and the webhook URL paths only change incompatibly in a new major vers
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+
+- A GitHub delivery reaches every target it is sent to. GitHub gives one event the same
+  `X-GitHub-Delivery` id for every hook it goes to, so with an organization hook to one bot and a
+  repository hook to another, the second used to get `200 duplicate` and was never woken. Duplicate
+  detection now counts per target (kind and decoded name); a redelivery to the same target is
+  still sent once.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added
@@ -86,7 +96,8 @@ First release on PyPI.
 - Text written on GitHub is shortened and passed to the agent inside blocks marked as untrusted.
 - `/healthz` endpoint, JSON line logs, and a systemd unit with an example environment file.
 
-[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/matb/orca-direct-webhook/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/matb/orca-direct-webhook/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/matb/orca-direct-webhook/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/matb/orca-direct-webhook/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/matb/orca-direct-webhook/compare/v1.0.0...v1.1.0

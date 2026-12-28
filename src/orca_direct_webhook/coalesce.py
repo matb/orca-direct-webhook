@@ -5,7 +5,7 @@ import queue
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 
 from .events import EventRecord
@@ -29,16 +29,16 @@ class _Batch:
 class DeliveryDedup:
     def __init__(self, size: int = 4096) -> None:
         self._size = size
-        self._seen: OrderedDict[str, None] = OrderedDict()
+        self._seen: OrderedDict[Hashable, None] = OrderedDict()
         self._lock = threading.Lock()
 
-    def seen(self, delivery_id: str) -> bool:
-        """Return True if delivery_id was seen before."""
+    def seen(self, key: Hashable) -> bool:
+        """Return True if key (e.g. a target and delivery id) was seen before."""
         with self._lock:
-            if delivery_id in self._seen:
-                self._seen.move_to_end(delivery_id)
+            if key in self._seen:
+                self._seen.move_to_end(key)
                 return True
-            self._seen[delivery_id] = None
+            self._seen[key] = None
             if len(self._seen) > self._size:
                 self._seen.popitem(last=False)
             return False
