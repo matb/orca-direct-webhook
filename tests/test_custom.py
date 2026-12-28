@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import http.client
 import json
 import logging
@@ -353,6 +355,94 @@ def test_config_reads_sources(tmp_path):
 def test_config_errors(tmp_path, extra):
     with pytest.raises(ConfigError):
         Config.from_env(source_env(tmp_path, **extra))
+
+
+GRAFANA_PATH = "/hook/grafana/bot/" + quote(BOT)
+GRAFANA_SECRET = "grafana-secret-for-tests"
+
+
+def grafana_server(tmp_path, **prefix):
+    env = source_env(tmp_path, CUSTOM_SOURCES="transcriber,grafana", **prefix)
+    env["CUSTOM_GRAFANA_SECRET"] = GRAFANA_SECRET
+    env["CUSTOM_GRAFANA_SIGNATURE_HEADER"] = "X-Grafana-Alerting-Signature"
+    return start(env)
+
+
+def post_grafana(srv, signature, body=TRANSCRIPT):
+    headers = {"X-Grafana-Alerting-Signature": signature}
+    return post(srv, body, path=GRAFANA_PATH, headers=headers)[0]
+
+
+def plain_hex(secret, body):
+    return hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+def test_signature_prefix_unset_vs_empty(tmp_path):
+    env = source_env(tmp_path)
+    assert Config.from_env(env).custom_sources["transcriber"].signature_prefix == "sha256="
+    env["CUSTOM_TRANSCRIBER_SIGNATURE_PREFIX"] = ""
+    assert Config.from_env(env).custom_sources["transcriber"].signature_prefix == ""
+    env["CUSTOM_TRANSCRIBER_SIGNATURE_PREFIX"] = "v1="
+    assert Config.from_env(env).custom_sources["transcriber"].signature_prefix == "v1="
+
+
+@pytest.mark.parametrize("value", ["has space", "x" * 51, "sha256=\u00e9"])
+def test_bad_signature_prefix_fails(tmp_path, value):
+    with pytest.raises(ConfigError):
+        Config.from_env(source_env(tmp_path, CUSTOM_TRANSCRIBER_SIGNATURE_PREFIX=value))
+
+
+def test_default_prefix_is_still_required(server):
+    bare = plain_hex(SOURCE_SECRET, TRANSCRIPT)
+    status = post(server, TRANSCRIPT, headers={"X-Transcriber-Signature": bare})
+    assert status == (401, "bad signature\n")
+    assert post(server, TRANSCRIPT)[0] == 202
+
+
+def test_empty_prefix_accepts_plain_hex(tmp_path):
+    srv = grafana_server(tmp_path, CUSTOM_GRAFANA_SIGNATURE_PREFIX="")
+    try:
+        assert post_grafana(srv, plain_hex(GRAFANA_SECRET, TRANSCRIPT)) == 202
+        (wake,) = srv.coalescer.queued
+        assert (wake.source, wake.subject) == ("grafana", "grafana: webhook")
+        # Other sources keep the default prefix.
+        assert post(srv, TRANSCRIPT, delivery="rec-2")[0] == 202
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+@pytest.mark.parametrize(
+    "signature",
+    [
+        plain_hex("wrong", TRANSCRIPT),
+        plain_hex(GRAFANA_SECRET, TRANSCRIPT + b" "),
+        "sha256=" + plain_hex(GRAFANA_SECRET, TRANSCRIPT),  # prefix where none is expected
+        plain_hex(GRAFANA_SECRET, TRANSCRIPT)[:-1],
+        "",
+    ],
+)
+def test_empty_prefix_rejects_wrong_signatures(tmp_path, signature):
+    srv = grafana_server(tmp_path, CUSTOM_GRAFANA_SIGNATURE_PREFIX="")
+    try:
+        assert post_grafana(srv, signature) == 401
+        assert srv.coalescer.queued == []
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_custom_non_empty_prefix(tmp_path):
+    srv = grafana_server(tmp_path, CUSTOM_GRAFANA_SIGNATURE_PREFIX="v1=")
+    try:
+        good = plain_hex(GRAFANA_SECRET, TRANSCRIPT)
+        assert post_grafana(srv, "sha256=" + good) == 401
+        assert post_grafana(srv, good) == 401
+        assert post_grafana(srv, "v1=" + good) == 202
+        assert sign(GRAFANA_SECRET.encode(), TRANSCRIPT, "v1=") == "v1=" + good
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_source_without_secret_fails_at_startup(tmp_path, monkeypatch, capsys):
